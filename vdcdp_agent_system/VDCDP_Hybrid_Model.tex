@@ -1,0 +1,343 @@
+\documentclass[12pt,a4paper]{article}
+
+% 中文支持
+\usepackage[UTF8]{ctex}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algorithmicx}
+\usepackage{algpseudocode}
+\usepackage{float}
+
+% 页面设置
+\geometry{left=2.5cm,right=2.5cm,top=3cm,bottom=3cm}
+
+% 超链接设置
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={车辆-异质无人机三维协同配送问题（VDCDP）混合距离模型},
+    pdfauthor={VDCDP System Development Team}
+}
+
+% 标题信息
+\title{\textbf{车辆-异质无人机三维协同配送问题（VDCDP）\\混合距离模型：车辆欧几里得距离 + 无人机曼哈顿距离}}
+\author{VDCDP System Development Team}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\section{问题概述}
+
+\subsection{混合距离策略}
+
+本模型采用\textbf{混合距离策略}：
+
+\begin{itemize}
+    \item \textbf{车辆（2D平面）}：使用\textbf{欧几里得距离（L2范数）}
+    \begin{itemize}
+        \item 车辆在2D平面行驶，路径通常是直线
+        \item 使用二阶锥约束（SOC）表示
+    \end{itemize}
+    
+    \item \textbf{无人机（3D空间）}：使用\textbf{曼哈顿距离（L1范数）}
+    \begin{itemize}
+        \item 无人机路径经过格栅化处理
+        \item 曼哈顿距离更匹配格栅化路径
+        \item 使用线性约束表示
+    \end{itemize}
+\end{itemize}
+
+\subsection{模型类型分析}
+
+\textbf{关键问题}：由于车辆使用欧几里得距离（需要SOC约束），整体模型类型是什么？
+
+\begin{enumerate}
+    \item \textbf{方案A：MIQCP模型}
+    \begin{itemize}
+        \item 车辆：SOC约束（欧几里得距离）
+        \item 无人机：线性约束（曼哈顿距离）
+        \item \textbf{模型类型}：MIQCP（因为有SOC约束）
+        \item \textbf{优势}：精确表示车辆距离
+        \item \textbf{劣势}：需要处理SOC约束
+    \end{itemize}
+    
+    \item \textbf{方案B：MILP模型（近似）}
+    \begin{itemize}
+        \item 车辆：分段线性近似欧几里得距离
+        \item 无人机：线性约束（曼哈顿距离）
+        \item \textbf{模型类型}：MILP（全部线性约束）
+        \item \textbf{优势}：求解更快
+        \item \textbf{劣势}：车辆距离是近似的，可能不够精确
+    \end{itemize}
+\end{enumerate}
+
+\textbf{推荐}：使用\textbf{方案A（MIQCP）}，因为：
+\begin{enumerate}
+    \item 车辆距离需要精确表示（2D欧几里得距离）
+    \item Gurobi对MIQCP的支持很好，求解效率仍然很高
+    \item 无人机使用曼哈顿距离（线性约束），不会增加SOC约束的复杂度
+    \item 整体模型仍然是凸优化问题，保证全局最优解
+\end{enumerate}
+
+\section{符号定义}
+
+\subsection{集合与索引}
+
+\begin{itemize}
+    \item $\mathcal{N} = \{0, 1, 2, \ldots, n\}$：所有节点集合，其中$0$为depot
+    \item $\mathcal{C}_{\text{2D}} = \{i \in \mathcal{N} \setminus \{0\} : z_i < 1.0\}$：2D顾客集合（由车辆服务）
+    \item $\mathcal{C}_{\text{3D}} = \{i \in \mathcal{N} \setminus \{0\} : z_i \geq 1.0\}$：3D顾客集合（由无人机服务）
+    \item $\mathcal{K} = \{1, 2, \ldots, K\}$：无人机集合
+    \item $\mathcal{A}_{\text{truck}} = \{(i,j) : i, j \in \{0\} \cup \mathcal{C}_{\text{2D}}, i \neq j\}$：车辆可能的弧集合
+    \item $\mathcal{A}_{\text{drone}} = \{(i,j) : i, j \in \mathcal{N}, i \neq j\}$：无人机可能的弧集合
+\end{itemize}
+
+\subsection{距离参数}
+
+\textbf{混合距离定义}：
+
+\begin{itemize}
+    \item \textbf{车辆2D欧几里得距离}：
+    \begin{equation}
+    d_{ij}^{\text{truck}} = \sqrt{(x_i - x_j)^2 + (y_i - y_j)^2}
+    \end{equation}
+    
+    \item \textbf{无人机3D曼哈顿距离}：
+    \begin{equation}
+    d_{ij}^{\text{drone}} = |x_i - x_j| + |y_i - y_j| + |z_i - z_j|
+    \end{equation}
+\end{itemize}
+
+\section{决策变量}
+
+（与之前相同，包括路径变量、距离变量、时间变量、负载变量、协同变量等）
+
+\section{目标函数}
+
+最小化总配送距离：
+
+\begin{equation}
+\label{eq:objective_hybrid}
+\min \quad Z = \sum_{(i,j) \in \mathcal{A}_{\text{truck}}} d_{ij}^{\text{truck}} \cdot x_{ij}^{\text{truck}} + \sum_{k \in \mathcal{K}} \sum_{(i,j) \in \mathcal{A}_{\text{drone}}} d_{ij}^k \cdot x_{ij}^k
+\end{equation}
+
+其中：
+\begin{itemize}
+    \item 第一项：车辆2D欧几里得距离（通过SOC约束表示）
+    \item 第二项：无人机3D曼哈顿距离（通过线性约束表示）
+\end{itemize}
+
+\section{约束条件}
+
+\subsection{车辆距离约束（SOC - 欧几里得距离）}
+
+对于每个弧$(i,j) \in \mathcal{A}_{\text{truck}}$，使用二阶锥约束表示2D欧几里得距离：
+
+\begin{equation}
+\label{eq:soc_truck_hybrid}
+\left\| \begin{bmatrix} x_i - x_j \\ y_i - y_j \end{bmatrix} \right\|_2 \leq d_{ij}^{\text{truck}}
+\end{equation}
+
+\textbf{等价形式}（Gurobi标准形式）：
+\begin{equation}
+\label{eq:soc_truck_gurobi_hybrid}
+d_{ij}^{\text{truck}} \geq \sqrt{(x_i - x_j)^2 + (y_i - y_j)^2}
+\end{equation}
+
+\textbf{说明}：这是标准的二阶锥约束，形式为$\|\mathbf{x}\|_2 \leq t$，其中$\mathbf{x} = [x_i - x_j, y_i - y_j]^T$，$t = d_{ij}^{\text{truck}}$。该约束是\textbf{凸的}。
+
+\textbf{距离变量激活约束}：
+
+\begin{align}
+\label{eq:distance_activation_truck_hybrid}
+d_{ij}^{\text{truck}} &\geq \sqrt{(x_i - x_j)^2 + (y_i - y_j)^2} \cdot x_{ij}^{\text{truck}} \\
+d_{ij}^{\text{truck}} &\leq \sqrt{(x_i - x_j)^2 + (y_i - y_j)^2} \cdot x_{ij}^{\text{truck}} + M \cdot (1 - x_{ij}^{\text{truck}})
+\end{align}
+
+\subsection{无人机距离约束（线性 - 曼哈顿距离）}
+
+对于每个弧$(i,j) \in \mathcal{A}_{\text{drone}}$和每架无人机$k \in \mathcal{K}$，使用线性约束表示3D曼哈顿距离：
+
+\textbf{简化形式}（当坐标是已知参数时）：
+
+\begin{equation}
+\label{eq:manhattan_drone_hybrid}
+d_{ij}^k = |x_i - x_j| + |y_i - y_j| + |z_i - z_j|
+\end{equation}
+
+\textbf{距离变量激活约束}：
+
+\begin{align}
+\label{eq:distance_activation_drone_hybrid}
+d_{ij}^k &\geq (|x_i - x_j| + |y_i - y_j| + |z_i - z_j|) \cdot x_{ij}^k \\
+d_{ij}^k &\leq (|x_i - x_j| + |y_i - y_j| + |z_i - z_j|) \cdot x_{ij}^k + M \cdot (1 - x_{ij}^k)
+\end{align}
+
+\textbf{说明}：这是\textbf{线性约束}，因为坐标差是已知常数。该约束是\textbf{凸的}（分段线性函数）。
+
+\subsection{其他约束}
+
+（访问约束、流平衡约束、容量约束、协同约束、时间协调约束、子回路消除约束等与之前相同）
+
+\section{模型类型与求解}
+
+\subsection{模型类型：MIQCP}
+
+由于车辆使用欧几里得距离（SOC约束），整体模型类型为\textbf{MIQCP（混合整数二阶锥规划）}。
+
+\textbf{特点}：
+\begin{itemize}
+    \item 车辆距离：SOC约束（2D欧几里得距离）
+    \item 无人机距离：线性约束（3D曼哈顿距离）
+    \item 整体模型：MIQCP（因为有SOC约束）
+\end{itemize}
+
+\subsection{凸性分析}
+
+\textbf{MIQCP模型的凸性}：
+\begin{enumerate}
+    \item \textbf{目标函数}：线性函数，是凸的。
+    \item \textbf{整数约束}：二进制变量约束，不影响连续松弛的凸性。
+    \item \textbf{线性约束}：所有线性约束（访问、流平衡、容量、时间、无人机距离等）定义凸集。
+    \item \textbf{SOC约束}：车辆距离的二阶锥约束是\textbf{凸的}。
+\end{enumerate}
+
+\textbf{结论}：本MIQCP模型是\textbf{凸优化问题}，保证全局最优解。
+
+\subsection{Gurobi求解}
+
+\textbf{Gurobi对MIQCP的支持}：
+\begin{enumerate}
+    \item \textbf{原生支持}：Gurobi原生支持MIQCP问题，包括二阶锥约束。
+    \item \textbf{高效求解}：虽然车辆使用SOC约束，但无人机使用线性约束，整体求解效率仍然很高。
+    \item \textbf{全局最优}：对于凸MIQCP，Gurobi保证找到全局最优解。
+\end{enumerate}
+
+\section{模型比较}
+
+\subsection{方案A：MIQCP（推荐）}
+
+\textbf{特点}：
+\begin{itemize}
+    \item 车辆：SOC约束（欧几里得距离）
+    \item 无人机：线性约束（曼哈顿距离）
+    \item 模型类型：MIQCP
+\end{itemize}
+
+\textbf{优势}：
+\begin{enumerate}
+    \item \textbf{精确性}：车辆距离精确表示为欧几里得距离
+    \item \textbf{匹配性}：无人机距离匹配格栅化路径（曼哈顿距离）
+    \item \textbf{凸性}：保证全局最优解
+    \item \textbf{求解效率}：虽然需要处理SOC约束，但Gurobi对MIQCP的支持很好
+\end{enumerate}
+
+\textbf{劣势}：
+\begin{enumerate}
+    \item 需要处理SOC约束（但Gurobi支持很好）
+    \item 可能比纯MILP稍慢（但仍然高效）
+\end{enumerate}
+
+\subsection{方案B：MILP（近似）}
+
+\textbf{特点}：
+\begin{itemize}
+    \item 车辆：分段线性近似欧几里得距离
+    \item 无人机：线性约束（曼哈顿距离）
+    \item 模型类型：MILP
+\end{itemize}
+
+\textbf{优势}：
+\begin{enumerate}
+    \item \textbf{求解速度}：可能比MIQCP稍快
+    \item \textbf{模型简单}：全部线性约束
+\end{enumerate}
+
+\textbf{劣势}：
+\begin{enumerate}
+    \item \textbf{近似误差}：车辆距离是近似的，可能不够精确
+    \item \textbf{分段线性}：需要更多的辅助变量和约束
+    \item \textbf{精度损失}：可能影响解的准确性
+\end{enumerate}
+
+\subsection{推荐方案}
+
+\textbf{推荐使用方案A（MIQCP）}，原因：
+
+\begin{enumerate}
+    \item \textbf{精确性优先}：车辆距离需要精确表示，欧几里得距离更准确
+    \item \textbf{匹配性}：无人机使用曼哈顿距离，完美匹配格栅化路径
+    \item \textbf{求解效率}：Gurobi对MIQCP的支持很好，求解效率仍然很高
+    \item \textbf{全局最优}：保证找到全局最优解
+    \item \textbf{实际应用}：混合距离策略更符合实际场景
+\end{enumerate}
+
+\textbf{如果求解时间非常关键}，可以考虑方案B（MILP近似），但需要权衡精度损失。
+
+\section{复杂度分析}
+
+\subsection{变量数量}
+
+（与之前相同）
+
+\subsection{约束数量}
+
+\begin{itemize}
+    \item \textbf{SOC约束}：$|\mathcal{A}_{\text{truck}}|$个（车辆距离）
+    \item \textbf{线性约束}：$O(n^2 + K \times n^2)$个（访问、流平衡、容量、时间、无人机距离等）
+    \item \textbf{总约束数}：与纯MIQCP或纯MILP相近
+\end{itemize}
+
+\subsection{求解时间估计}
+
+\begin{itemize}
+    \item \textbf{小规模}（$n \leq 10$，$K \leq 2$）：几分钟内
+    \item \textbf{中等规模}（$n \leq 20$，$K \leq 3$）：几十分钟内
+    \item \textbf{大规模}（$n > 20$，$K > 3$）：可能需要几小时
+\end{itemize}
+
+\textbf{注意}：由于无人机使用线性约束（曼哈顿距离），求解效率比纯MIQCP（全部SOC约束）更高。
+
+\section{总结}
+
+本文档提供了车辆-异质无人机三维协同配送问题（VDCDP）的\textbf{混合距离模型}：
+
+\begin{enumerate}
+    \item \textbf{车辆距离}：欧几里得距离（2D，SOC约束）
+    \item \textbf{无人机距离}：曼哈顿距离（3D，线性约束，匹配格栅化路径）
+    \item \textbf{模型类型}：MIQCP（因为有SOC约束）
+    \item \textbf{凸性}：凸优化问题，保证全局最优解
+    \item \textbf{推荐}：方案A（MIQCP）是最佳选择
+\end{enumerate}
+
+\textbf{关键优势}：
+\begin{itemize}
+    \item \textbf{精确性}：车辆距离精确表示为欧几里得距离
+    \item \textbf{匹配性}：无人机距离匹配格栅化路径
+    \item \textbf{求解效率}：混合约束（SOC + 线性）比纯SOC约束更高效
+    \item \textbf{全局最优}：凸优化保证找到全局最优解
+\end{itemize}
+
+\vspace{2cm}
+
+\begin{center}
+\textbf{文档版本}：v1.0 \\
+\textbf{最后更新}：\today \\
+\textbf{作者}：VDCDP System Development Team
+\end{center}
+
+\end{document}
+

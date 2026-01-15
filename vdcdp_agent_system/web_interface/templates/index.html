@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>车辆-异质无人机协同配送系统 - 可视化界面</title>
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .header h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            color: #666;
+        }
+        
+        .control-panel {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .control-row {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        
+        .control-group label {
+            font-weight: bold;
+            color: #555;
+            font-size: 14px;
+        }
+        
+        .control-group input, .control-group select {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        
+        button {
+            padding: 10px 20px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        
+        button:hover {
+            background: #5568d3;
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .status-panel {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .status-item {
+            margin-bottom: 10px;
+            padding: 10px;
+            background: #f5f5f5;
+            border-radius: 5px;
+        }
+        
+        .status-item strong {
+            color: #667eea;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 30px;
+            background: #e0e0e0;
+            border-radius: 15px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            transition: width 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+        }
+        
+        .visualization-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        @media (max-width: 1200px) {
+            .visualization-container {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .viz-panel {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .viz-panel h2 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+        
+        #plotly-chart {
+            height: 400px;
+        }
+        
+        .curve-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-top: 10px;
+            padding: 10px;
+            background: #f9f9f9;
+            border-radius: 5px;
+        }
+        
+        .curve-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+        
+        .curve-line {
+            width: 30px;
+            height: 3px;
+            border-radius: 2px;
+        }
+        
+        .curve-line.solid {
+            border: none;
+        }
+        
+        .curve-line.dotted {
+            border-top: 3px dotted;
+            background: transparent;
+        }
+        
+        .curve-line.dashdot {
+            border-top: 3px dashed;
+            background: transparent;
+        }
+        
+        #threejs-container {
+            width: 100%;
+            height: 500px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background: #f9f9f9;
+        }
+        
+        .info-panel {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        
+        .info-card {
+            padding: 15px;
+            background: #f5f5f5;
+            border-radius: 5px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .info-card h3 {
+            color: #667eea;
+            font-size: 14px;
+            margin-bottom: 5px;
+        }
+        
+        .info-card p {
+            color: #666;
+            font-size: 20px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚁 车辆-异质无人机三维协同配送系统</h1>
+            <p>Vehicle-Drone 3D Collaborative Delivery System - Real-time Visualization</p>
+        </div>
+        
+        <div class="control-panel">
+            <h2>控制面板</h2>
+            <div class="control-row">
+                <div class="control-group">
+                    <label>顾客数量</label>
+                    <input type="number" id="n_customers" value="20" min="10" max="50">
+                </div>
+                <div class="control-group">
+                    <label>训练轮数</label>
+                    <input type="number" id="num_epochs" value="50" min="10" max="200">
+                </div>
+                <div class="control-group">
+                    <label>批次大小</label>
+                    <input type="number" id="batch_size" value="4" min="1" max="16">
+                </div>
+                <button id="start-btn" onclick="startTraining(); return false;">开始训练</button>
+                <button id="generate-btn" onclick="generateInstance(); return false;">生成测试实例</button>
+            </div>
+        </div>
+        
+        <div class="status-panel">
+            <h2>训练状态</h2>
+            <div class="status-item">
+                <strong>状态:</strong> <span id="status-text">就绪</span>
+            </div>
+            <div class="status-item">
+                <strong>进度:</strong>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill" style="width: 0%">0%</div>
+                </div>
+            </div>
+            <div class="status-item">
+                <strong>当前轮次:</strong> <span id="current-epoch">0</span> / <span id="total-epochs">0</span>
+            </div>
+            <div class="status-item">
+                <strong>消息:</strong> <span id="status-message">等待开始训练...</span>
+            </div>
+        </div>
+        
+        <div class="visualization-container">
+            <div class="viz-panel">
+                <h2>📊 训练曲线</h2>
+                <div id="plotly-chart"></div>
+            <div class="curve-legend">
+                <div class="curve-item">
+                    <div class="curve-line solid" style="background: #667eea;"></div>
+                    <span><strong>Loss（损失函数）</strong> - 蓝色实线：要最小化，应该下降</span>
+                </div>
+                <div class="curve-item">
+                    <div class="curve-line solid" style="background: #764ba2;"></div>
+                    <span><strong>Reward（奖励）</strong> - 紫色实线：要最大化，应该上升（负的目标函数）</span>
+                </div>
+                <div class="curve-item">
+                    <div class="curve-line dotted" style="border-color: #2ca02c;"></div>
+                    <span><strong>Value（Critic价值）</strong> - 绿色点线：Critic预测的价值，应该接近Reward</span>
+                </div>
+                <div class="curve-item">
+                    <div class="curve-line dashdot" style="border-color: #ff7f0e;"></div>
+                    <span><strong>Objective（目标函数）</strong> - 橙色虚线点线：总距离+惩罚，要最小化，应该下降</span>
+                </div>
+            </div>
+            <div style="margin-top: 10px; padding: 10px; background: #e8f4f8; border-radius: 5px; font-size: 12px; color: #555;">
+                <strong>💡 提示：</strong>
+                <ul style="margin: 5px 0 0 20px; padding: 0;">
+                    <li><strong>Loss下降</strong> → 模型在学习，策略在改进</li>
+                    <li><strong>Reward上升</strong> → 策略性能提升（Reward = -Objective）</li>
+                    <li><strong>Objective下降</strong> → 总距离和惩罚减少，这是实际要优化的指标</li>
+                    <li><strong>Value ≈ Reward</strong> → Critic学习良好，可以准确预测价值</li>
+                    <li><strong>关系</strong>：Objective = -Reward，当训练收敛时 Value ≈ Reward</li>
+                </ul>
+            </div>
+            </div>
+            <div class="viz-panel">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <h2 style="margin: 0;">🌐 三维可视化</h2>
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <label style="font-size: 13px; display: flex; align-items: center; gap: 6px;">
+                            <input type="checkbox" id="toggle-drone-labels" />
+                            显示无人机标签（默认关闭，减轻视觉干扰）
+                        </label>
+                        <button id="export-image-btn" onclick="exportHighResImage()" style="padding: 8px 16px; background: #667eea; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 14px;">
+                            📷 导出高清图片
+                        </button>
+                    </div>
+                </div>
+                <div id="threejs-container"></div>
+            </div>
+        </div>
+        
+        <div class="visualization-container" style="margin-top: 20px;">
+            <div class="viz-panel" style="flex: 1;">
+                <h2>📐 二维平面视图 (XY平面)</h2>
+                <div id="plotly-2d-xy"></div>
+            </div>
+            <div class="viz-panel" style="flex: 1;">
+                <h2>📐 二维侧面视图 (XZ平面)</h2>
+                <div id="plotly-2d-xz"></div>
+            </div>
+        </div>
+        
+        <div class="info-panel">
+            <h2>📈 统计信息</h2>
+            <div class="info-grid">
+                <div class="info-card">
+                    <h3>2D顾客 (车辆服务)</h3>
+                    <p id="truck-customers">-</p>
+                </div>
+                <div class="info-card">
+                    <h3>3D顾客 (无人机服务)</h3>
+                    <p id="drone-customers">-</p>
+                </div>
+                <div class="info-card">
+                    <h3>车辆路径长度</h3>
+                    <p id="truck-path-length">-</p>
+                </div>
+                <div class="info-card">
+                    <h3>当前损失</h3>
+                    <p id="current-loss">-</p>
+                </div>
+                <div class="status-item">
+                    <strong>当前目标函数（总距离+惩罚）:</strong>
+                    <p id="current-objective">-</p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="info-panel" style="margin-top: 20px;">
+            <h2>🚁 无人机配送信息</h2>
+            <div id="drone-info" style="padding: 15px; background: #f5f5f5; border-radius: 5px; margin-top: 10px;">
+                <p style="color: #666;">等待数据加载...</p>
+            </div>
+        </div>
+        
+        <div class="info-panel" style="margin-top: 20px;">
+            <h2>✅ 约束检查</h2>
+            <div id="constraint-info" style="padding: 15px; background: #f5f5f5; border-radius: 5px; margin-top: 10px;">
+                <p style="color: #666;">等待数据加载...</p>
+            </div>
+        </div>
+    </div>
+    
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
+

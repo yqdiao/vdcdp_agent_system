@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web界面测试页面</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        button {
+            padding: 10px 20px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #5568d3;
+        }
+        .result {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 5px;
+            white-space: pre-wrap;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .info { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+        .warning { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+    </style>
+</head>
+<body>
+    <h1>🔍 Web界面完整测试</h1>
+    
+    <div class="test-section">
+        <h2>1. JavaScript加载测试</h2>
+        <button onclick="testJSLoad()">测试JavaScript加载</button>
+        <div id="js-load-result" class="result"></div>
+    </div>
+    
+    <div class="test-section">
+        <h2>2. 主页面测试</h2>
+        <button onclick="window.open('/', '_blank')">打开主页面</button>
+        <button onclick="testMainPage()">测试主页面加载</button>
+        <div id="main-page-result" class="result"></div>
+    </div>
+    
+    <div class="test-section">
+        <h2>3. API端点测试</h2>
+        <button onclick="testAPI()">测试所有API</button>
+        <div id="api-result" class="result"></div>
+    </div>
+    
+    <div class="test-section">
+        <h2>4. 按钮功能测试</h2>
+        <button onclick="testButtons()">测试按钮功能</button>
+        <div id="button-result" class="result"></div>
+    </div>
+    
+    <div class="test-section">
+        <h2>5. 完整流程测试</h2>
+        <button onclick="testFullFlow()">测试完整流程</button>
+        <div id="flow-result" class="result"></div>
+    </div>
+    
+    <script>
+        const baseURL = window.location.origin;
+        
+        function showResult(elementId, message, type = 'info') {
+            const el = document.getElementById(elementId);
+            el.className = `result ${type}`;
+            el.textContent = message;
+        }
+        
+        function testJSLoad() {
+            let log = 'JavaScript加载测试：\n\n';
+            
+            // 测试1: 检查基本功能
+            log += '✅ JavaScript正常运行\n';
+            log += `✅ 当前URL: ${baseURL}\n\n`;
+            
+            // 测试2: 检查fetch API
+            if (typeof fetch === 'function') {
+                log += '✅ fetch API 可用\n';
+            } else {
+                log += '❌ fetch API 不可用\n';
+            }
+            
+            // 测试3: 检查console
+            if (typeof console !== 'undefined') {
+                log += '✅ console 可用\n';
+            } else {
+                log += '❌ console 不可用\n';
+            }
+            
+            showResult('js-load-result', log, 'success');
+        }
+        
+        async function testMainPage() {
+            showResult('main-page-result', '测试主页面加载...', 'info');
+            let log = '主页面测试：\n\n';
+            
+            try {
+                const response = await fetch('/');
+                if (response.ok) {
+                    const html = await response.text();
+                    log += '✅ 主页面加载成功\n';
+                    
+                    // 检查关键元素
+                    if (html.includes('start-btn')) {
+                        log += '✅ 找到 start-btn 按钮\n';
+                    } else {
+                        log += '❌ 未找到 start-btn 按钮\n';
+                    }
+                    
+                    if (html.includes('generate-btn')) {
+                        log += '✅ 找到 generate-btn 按钮\n';
+                    } else {
+                        log += '❌ 未找到 generate-btn 按钮\n';
+                    }
+                    
+                    if (html.includes('main.js')) {
+                        log += '✅ 找到 main.js 引用\n';
+                        const match = html.match(/main\.js[^"]*/);
+                        if (match) {
+                            log += `  路径: ${match[0]}\n`;
+                        }
+                    } else {
+                        log += '❌ 未找到 main.js 引用\n';
+                    }
+                    
+                    if (html.includes('three.js')) {
+                        log += '✅ 找到 three.js 引用\n';
+                    } else {
+                        log += '⚠️  未找到 three.js 引用\n';
+                    }
+                    
+                } else {
+                    log += `❌ 主页面加载失败: ${response.status}\n`;
+                }
+            } catch (error) {
+                log += `❌ 错误: ${error.message}\n`;
+            }
+            
+            showResult('main-page-result', log, log.includes('❌') ? 'error' : 'success');
+        }
+        
+        async function testAPI() {
+            showResult('api-result', '测试API端点...', 'info');
+            let log = 'API端点测试：\n\n';
+            
+            // 测试1: /api/status
+            log += '测试 /api/status...\n';
+            try {
+                const response = await fetch('/api/status');
+                const data = await response.json();
+                log += `✅ 状态: ${response.status}\n`;
+                log += `   数据: is_training=${data.is_training}, epoch=${data.current_epoch}\n\n`;
+            } catch (error) {
+                log += `❌ 失败: ${error.message}\n\n`;
+            }
+            
+            // 测试2: /api/generate_instance
+            log += '测试 /api/generate_instance...\n';
+            try {
+                const response = await fetch('/api/generate_instance');
+                const data = await response.json();
+                log += `✅ 状态: ${response.status}\n`;
+                if (data.instance && data.solution) {
+                    log += `   实例: ${data.instance.customers?.length || 0} 顾客\n`;
+                    log += `   方案: 车辆路径=${data.solution.truck_path?.length || 0} 节点\n\n`;
+                } else {
+                    log += `⚠️  数据格式可能不正确\n\n`;
+                }
+            } catch (error) {
+                log += `❌ 失败: ${error.message}\n\n`;
+            }
+            
+            // 测试3: /api/start_training
+            log += '测试 /api/start_training...\n';
+            try {
+                const response = await fetch('/api/start_training', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ n_customers: 20, num_epochs: 5, batch_size: 2 })
+                });
+                const data = await response.json();
+                log += `✅ 状态: ${response.status}\n`;
+                log += `   响应: ${JSON.stringify(data)}\n\n`;
+                
+                // 等待2秒后检查状态
+                log += '等待2秒后检查训练状态...\n';
+                await new Promise(r => setTimeout(r, 2000));
+                
+                const statusResponse = await fetch('/api/status');
+                const statusData = await statusResponse.json();
+                log += `   训练状态: is_training=${statusData.is_training}\n`;
+                log += `   当前轮次: ${statusData.current_epoch}/${statusData.total_epochs}\n`;
+                log += `   消息: ${statusData.message}\n`;
+            } catch (error) {
+                log += `❌ 失败: ${error.message}\n`;
+            }
+            
+            showResult('api-result', log, log.includes('❌') ? 'error' : 'success');
+        }
+        
+        function testButtons() {
+            let log = '按钮功能测试：\n\n';
+            log += '⚠️  此测试需要在主页面中运行\n';
+            log += '请打开主页面，按F12打开控制台，然后运行以下代码：\n\n';
+            log += '// 测试1: 检查函数是否存在\n';
+            log += 'console.log("startTraining:", typeof startTraining);\n';
+            log += 'console.log("generateInstance:", typeof generateInstance);\n\n';
+            log += '// 测试2: 检查按钮元素\n';
+            log += 'console.log("start-btn:", document.getElementById("start-btn"));\n';
+            log += 'console.log("generate-btn:", document.getElementById("generate-btn"));\n\n';
+            log += '// 测试3: 手动调用函数\n';
+            log += 'startTraining();\n';
+            
+            showResult('button-result', log, 'warning');
+        }
+        
+        async function testFullFlow() {
+            showResult('flow-result', '开始完整流程测试...', 'info');
+            let log = '完整流程测试：\n\n';
+            
+            // 步骤1: 检查服务器
+            log += '步骤1: 检查服务器...\n';
+            try {
+                const response = await fetch('/');
+                if (response.ok) {
+                    log += '✅ 服务器正常\n\n';
+                } else {
+                    log += `❌ 服务器异常: ${response.status}\n\n`;
+                    showResult('flow-result', log, 'error');
+                    return;
+                }
+            } catch (error) {
+                log += `❌ 服务器连接失败: ${error.message}\n\n`;
+                showResult('flow-result', log, 'error');
+                return;
+            }
+            
+            // 步骤2: 检查API
+            log += '步骤2: 检查API端点...\n';
+            const apis = ['/api/status', '/api/generate_instance'];
+            let allAPIOk = true;
+            for (const api of apis) {
+                try {
+                    const response = await fetch(api);
+                    if (response.ok) {
+                        log += `✅ ${api} 正常\n`;
+                    } else {
+                        log += `❌ ${api} 异常: ${response.status}\n`;
+                        allAPIOk = false;
+                    }
+                } catch (error) {
+                    log += `❌ ${api} 失败: ${error.message}\n`;
+                    allAPIOk = false;
+                }
+            }
+            log += '\n';
+            
+            if (!allAPIOk) {
+                showResult('flow-result', log, 'error');
+                return;
+            }
+            
+            // 步骤3: 测试生成实例
+            log += '步骤3: 测试生成实例...\n';
+            try {
+                const response = await fetch('/api/generate_instance');
+                const data = await response.json();
+                if (data.instance && data.solution) {
+                    log += '✅ 生成实例成功\n';
+                    log += `   顾客数: ${data.instance.customers?.length || 0}\n`;
+                    log += `   车辆路径: ${data.solution.truck_path?.length || 0} 节点\n`;
+                    log += `   无人机路径数: ${data.solution.drone_paths?.length || 0}\n\n`;
+                } else {
+                    log += '⚠️  实例数据格式可能不正确\n\n';
+                }
+            } catch (error) {
+                log += `❌ 生成实例失败: ${error.message}\n\n`;
+            }
+            
+            // 步骤4: 测试启动训练
+            log += '步骤4: 测试启动训练...\n';
+            try {
+                const response = await fetch('/api/start_training', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ n_customers: 20, num_epochs: 5, batch_size: 2 })
+                });
+                const data = await response.json();
+                log += `✅ 训练启动请求成功\n`;
+                log += `   响应: ${JSON.stringify(data)}\n\n`;
+                
+                // 等待3秒
+                log += '等待3秒后检查训练状态...\n';
+                await new Promise(r => setTimeout(r, 3000));
+                
+                const statusResponse = await fetch('/api/status');
+                const statusData = await statusResponse.json();
+                log += `   训练状态: is_training=${statusData.is_training}\n`;
+                log += `   当前轮次: ${statusData.current_epoch}/${statusData.total_epochs}\n`;
+                log += `   消息: ${statusData.message}\n`;
+                
+                if (statusData.is_training) {
+                    log += '\n✅ 训练正在运行！\n';
+                } else if (statusData.current_epoch > 0) {
+                    log += '\n⚠️  训练可能已完成\n';
+                } else {
+                    log += '\n⚠️  训练可能未启动\n';
+                }
+            } catch (error) {
+                log += `❌ 启动训练失败: ${error.message}\n`;
+            }
+            
+            log += '\n==========================================\n';
+            log += '测试完成！\n';
+            log += '如果所有测试都通过，但浏览器中仍然无法交互，\n';
+            log += '请检查主页面的JavaScript控制台（F12）\n';
+            
+            showResult('flow-result', log, log.includes('❌') ? 'error' : 'success');
+        }
+    </script>
+</body>
+</html>
+

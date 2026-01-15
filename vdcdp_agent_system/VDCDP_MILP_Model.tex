@@ -1,0 +1,718 @@
+\documentclass[12pt,a4paper]{article}
+
+% 中文支持
+\usepackage[UTF8]{ctex}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algorithmicx}
+\usepackage{algpseudocode}
+\usepackage{float}
+
+% 页面设置
+\geometry{left=2.5cm,right=2.5cm,top=3cm,bottom=3cm}
+
+% 超链接设置
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={车辆-异质无人机三维协同配送问题（VDCDP）MILP/MIQCP数学建模},
+    pdfauthor={VDCDP System Development Team}
+}
+
+% 标题信息
+\title{\textbf{车辆-异质无人机三维协同配送问题（VDCDP）\\MILP/MIQCP数学建模}}
+\author{VDCDP System Development Team}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\section{问题概述}
+
+\subsection{问题定义}
+
+\textbf{车辆-异质无人机三维协同配送问题（Vehicle-Drone 3D Collaborative Delivery Problem, VDCDP）}是一个混合整数规划问题，涉及：
+
+\begin{itemize}
+    \item \textbf{1辆车辆（Truck）}：在2D平面（$z=0$）行驶，服务地面顾客
+    \item \textbf{$K$架异质无人机（Heterogeneous Drones）}：在3D空间飞行，服务空中顾客
+    \item \textbf{1个配送中心（Depot）}：所有车辆和无人机的起点和终点（节点0）
+    \item \textbf{$n$个顾客（Customers）}：分为2D顾客（$z < 1.0$米）和3D顾客（$z \geq 1.0$米）
+\end{itemize}
+
+\subsection{问题类型}
+
+根据约束的数学形式，本问题可以建模为：
+\begin{itemize}
+    \item \textbf{MILP（混合整数线性规划）}：如果忽略碰撞避障约束中的非线性项
+    \item \textbf{MIQCP（混合整数二阶锥规划）}：如果考虑精确的3D距离约束和碰撞避障约束
+\end{itemize}
+
+本文档提供完整的MIQCP建模，其中包含二次约束（距离计算）和线性约束（访问、容量、时间协调等）。
+
+\section{符号定义}
+
+\subsection{集合与索引}
+
+\begin{itemize}
+    \item $\mathcal{N} = \{0, 1, 2, \ldots, n\}$：所有节点集合，其中$0$为depot，$\{1, 2, \ldots, n\}$为顾客节点
+    \item $\mathcal{C}_{\text{2D}} = \{i \in \mathcal{N} \setminus \{0\} : z_i < 1.0\}$：2D顾客集合（由车辆服务）
+    \item $\mathcal{C}_{\text{3D}} = \{i \in \mathcal{N} \setminus \{0\} : z_i \geq 1.0\}$：3D顾客集合（由无人机服务）
+    \item $\mathcal{K} = \{1, 2, \ldots, K\}$：无人机集合
+    \item $\mathcal{A}_{\text{truck}} = \{(i,j) : i, j \in \mathcal{N}, i \neq j\}$：车辆可能的弧集合
+    \item $\mathcal{A}_{\text{drone}} = \{(i,j) : i, j \in \mathcal{N}, i \neq j\}$：无人机可能的弧集合
+\end{itemize}
+
+\subsection{参数}
+
+\subsubsection{位置参数}
+\begin{itemize}
+    \item $\mathbf{p}_i = (x_i, y_i, z_i)$：节点$i$的3D坐标（$i \in \mathcal{N}$）
+    \item $\mathbf{p}_i^{\text{2D}} = (x_i, y_i, 0)$：节点$i$的2D投影坐标（用于车辆路径计算）
+\end{itemize}
+
+\subsubsection{距离参数}
+\begin{itemize}
+    \item $d_{ij}^{\text{truck}} = \sqrt{(x_i - x_j)^2 + (y_i - y_j)^2}$：车辆从节点$i$到节点$j$的2D欧几里得距离
+    \item $d_{ij}^{\text{drone}} = \sqrt{(x_i - x_j)^2 + (y_i - y_j)^2 + (z_i - z_j)^2}$：无人机从节点$i$到节点$j$的3D欧几里得距离
+\end{itemize}
+
+\subsubsection{需求与容量参数}
+\begin{itemize}
+    \item $q_i$：节点$i$的需求量（$i \in \mathcal{N} \setminus \{0\}$，depot需求为0）
+    \item $Q_{\text{truck}}$：车辆容量
+    \item $Q_k$：无人机$k$的容量（$k \in \mathcal{K}$）
+\end{itemize}
+
+\subsubsection{速度与时间参数}
+\begin{itemize}
+    \item $v_{\text{truck}}$：车辆速度
+    \item $v_k$：无人机$k$的速度（$k \in \mathcal{K}$）
+    \item $D_{\text{truck}}^{\max}$：车辆最大行驶距离
+    \item $D_k^{\max}$：无人机$k$的最大航程（$k \in \mathcal{K}$）
+\end{itemize}
+
+\subsubsection{碰撞避障参数}
+\begin{itemize}
+    \item $d_{\text{safe}}$：安全距离（米）
+    \item $\Delta$：格栅分辨率（米）
+    \item $T_{\max}$：最大时间步数
+\end{itemize}
+
+\section{决策变量}
+
+\subsection{车辆路径变量}
+
+\begin{itemize}
+    \item $x_{ij}^{\text{truck}} \in \{0, 1\}$：二进制变量，如果车辆从节点$i$直接行驶到节点$j$，则$=1$；否则$=0$
+    \begin{itemize}
+        \item \textbf{定义域}：$(i,j) \in \mathcal{A}_{\text{truck}}$，且$i, j \in \{0\} \cup \mathcal{C}_{\text{2D}}$
+        \item \textbf{含义}：表示车辆路径的弧选择
+    \end{itemize}
+    
+    \item $u_i^{\text{truck}} \in \mathbb{R}_+$：连续变量，表示车辆访问节点$i$时的累积负载（用于消除子回路）
+    \begin{itemize}
+        \item \textbf{定义域}：$i \in \mathcal{N}$
+        \item \textbf{含义}：Miller-Tucker-Zemlin（MTZ）子回路消除变量
+    \end{itemize}
+    
+    \item $t_i^{\text{truck}} \in \mathbb{R}_+$：连续变量，表示车辆到达节点$i$的时间
+    \begin{itemize}
+        \item \textbf{定义域}：$i \in \mathcal{N}$
+        \item \textbf{含义}：用于时间协调约束
+    \end{itemize}
+\end{itemize}
+
+\subsection{无人机路径变量}
+
+\begin{itemize}
+    \item $x_{ij}^k \in \{0, 1\}$：二进制变量，如果无人机$k$从节点$i$直接飞行到节点$j$，则$=1$；否则$=0$
+    \begin{itemize}
+        \item \textbf{定义域}：$(i,j) \in \mathcal{A}_{\text{drone}}$，$k \in \mathcal{K}$
+        \item \textbf{含义}：表示无人机$k$的路径弧选择
+    \end{itemize}
+    
+    \item $u_i^k \in \mathbb{R}_+$：连续变量，表示无人机$k$访问节点$i$时的累积负载
+    \begin{itemize}
+        \item \textbf{定义域}：$i \in \mathcal{N}$，$k \in \mathcal{K}$
+        \item \textbf{含义}：MTZ子回路消除变量
+    \end{itemize}
+    
+    \item $t_i^k \in \mathbb{R}_+$：连续变量，表示无人机$k$到达节点$i$的时间
+    \begin{itemize}
+        \item \textbf{定义域}：$i \in \mathcal{N}$，$k \in \mathcal{K}$
+        \item \textbf{含义}：用于时间协调约束
+    \end{itemize}
+\end{itemize}
+
+\subsection{协同变量（发射点与收集点）}
+
+\begin{itemize}
+    \item $l_i^k \in \{0, 1\}$：二进制变量，如果无人机$k$从车辆路径上的节点$i$（2D顾客）发射，则$=1$；否则$=0$
+    \begin{itemize}
+        \item \textbf{定义域}：$i \in \mathcal{C}_{\text{2D}}$，$k \in \mathcal{K}$
+        \item \textbf{含义}：表示无人机$k$的发射点选择
+    \end{itemize}
+    
+    \item $r_i^k \in \{0, 1\}$：二进制变量，如果无人机$k$返回到车辆路径上的节点$i$（2D顾客），则$=1$；否则$=0$
+    \begin{itemize}
+        \item \textbf{定义域}：$i \in \mathcal{C}_{\text{2D}}$，$k \in \mathcal{K}$
+        \item \textbf{含义}：表示无人机$k$的收集点选择
+    \end{itemize}
+    
+    \item $y_i^k \in \{0, 1\}$：二进制变量，如果无人机$k$服务3D顾客$i$，则$=1$；否则$=0$
+    \begin{itemize}
+        \item \textbf{定义域}：$i \in \mathcal{C}_{\text{3D}}$，$k \in \mathcal{K}$
+        \item \textbf{含义}：表示3D顾客的分配
+    \end{itemize}
+\end{itemize}
+
+\subsection{辅助变量}
+
+\begin{itemize}
+    \item $w_i^{\text{truck}} \in \{0, 1\}$：二进制变量，如果车辆访问节点$i$，则$=1$；否则$=0$
+    \begin{itemize}
+        \item \textbf{定义域}：$i \in \mathcal{N}$
+        \item \textbf{含义}：简化约束表达
+    \end{itemize}
+    
+    \item $w_i^k \in \{0, 1\}$：二进制变量，如果无人机$k$访问节点$i$，则$=1$；否则$=0$
+    \begin{itemize}
+        \item \textbf{定义域}：$i \in \mathcal{N}$，$k \in \mathcal{K}$
+        \item \textbf{含义}：简化约束表达
+    \end{itemize}
+    
+    \item $\delta_{ij}^k \in \{0, 1\}$：二进制变量，用于表示无人机$k$的路径中节点$i$在节点$j$之前访问（用于MTZ约束）
+    \begin{itemize}
+        \item \textbf{定义域}：$i, j \in \mathcal{N}$，$i \neq j$，$k \in \mathcal{K}$
+        \item \textbf{含义}：子回路消除辅助变量
+    \end{itemize}
+\end{itemize}
+
+\subsection{碰撞避障变量（可选，用于精确建模）}
+
+\begin{itemize}
+    \item $\xi_{gx,gy,gz,t}^k \in \{0, 1\}$：二进制变量，如果无人机$k$在时间$t$占用格栅单元$(gx, gy, gz)$，则$=1$；否则$=0$
+    \begin{itemize}
+        \item \textbf{定义域}：$gx, gy, gz \in \{0, 1, \ldots, G-1\}$（$G$为格栅大小），$t \in \{0, 1, \ldots, T_{\max}\}$，$k \in \mathcal{K}$
+        \item \textbf{含义}：时空占用矩阵（用于碰撞检测）
+    \end{itemize}
+\end{itemize}
+
+\section{决策变量设置原因说明}
+
+\subsection{为什么使用二进制路径变量？}
+
+\textbf{原因}：
+\begin{enumerate}
+    \item \textbf{离散路径选择}：车辆和无人机的路径是离散的，每个弧要么被选择（$=1$），要么不被选择（$=0$），这是典型的组合优化问题特征。
+    \item \textbf{标准TSP/VRP建模}：二进制路径变量是车辆路径问题（VRP）和旅行商问题（TSP）的标准建模方式，便于使用成熟的求解器（如Gurobi、CPLEX）。
+    \item \textbf{约束表达清晰}：使用二进制变量可以清晰地表达流平衡约束、访问约束等。
+\end{enumerate}
+
+\subsection{为什么需要MTZ子回路消除变量？}
+
+\textbf{原因}：
+\begin{enumerate}
+    \item \textbf{防止子回路}：在路径规划问题中，仅使用流平衡约束（$\sum_j x_{ij} = \sum_j x_{ji}$）无法防止多个不连通的子回路出现。例如，可能出现两个独立的回路：$0 \to 1 \to 2 \to 0$和$3 \to 4 \to 3$，这违反了所有节点必须在一个连通路径中的要求。
+    \item \textbf{MTZ方法}：Miller-Tucker-Zemlin（MTZ）方法通过引入累积负载变量$u_i$，并添加约束$u_j \geq u_i + q_j - M(1-x_{ij})$（$M$为大常数），确保如果弧$(i,j)$被选择，则$u_j > u_i$，从而消除子回路。
+    \item \textbf{线性约束}：MTZ方法使用线性约束，比DFJ（Dantzig-Fulkerson-Johnson）子回路消除约束（需要指数级数量的约束）更高效。
+\end{enumerate}
+
+\subsection{为什么需要时间变量？}
+
+\textbf{原因}：
+\begin{enumerate}
+    \item \textbf{时间协调约束}：无人机必须在车辆到达收集点之前完成配送，这需要比较无人机完成时间$t_{\text{drone}}^k$和车辆到达时间$t_i^{\text{truck}}$。
+    \item \textbf{发射时间同步}：无人机$k$的发射时间必须等于车辆到达发射点$l_i^k$的时间，即$t_{\text{launch}}^k = t_i^{\text{truck}}$（当$l_i^k = 1$时）。
+    \item \textbf{路径时间计算}：通过时间变量，可以计算车辆和无人机的总配送时间，这对于时间最小化目标函数是必要的。
+\end{enumerate}
+
+\subsection{为什么需要协同变量（发射点/收集点）？}
+
+\textbf{原因}：
+\begin{enumerate}
+    \item \textbf{协同系统建模}：VDCDP的核心创新是车辆-无人机协同，无人机必须从车辆路径上的2D顾客位置发射，并返回到车辆路径上的2D顾客位置。这不能仅通过路径变量$x_{ij}^k$来表达，因为路径变量只表示无人机访问的节点序列，不表示发射点和收集点的选择逻辑。
+    \item \textbf{约束耦合}：发射点变量$l_i^k$和收集点变量$r_i^k$将车辆路径和无人机路径耦合起来：
+    \begin{itemize}
+        \item 如果$l_i^k = 1$，则车辆必须访问节点$i$（$w_i^{\text{truck}} = 1$），且无人机$k$的路径必须以节点$i$开始。
+        \item 如果$r_i^k = 1$，则车辆必须访问节点$i$，且无人机$k$的路径必须以节点$i$结束。
+    \end{itemize}
+    \item \textbf{优化灵活性}：通过独立的发射点和收集点变量，可以灵活地优化选择策略（例如，选择距离3D顾客最近的2D顾客作为发射点）。
+\end{enumerate}
+
+\subsection{为什么需要辅助变量$w_i$？}
+
+\textbf{原因}：
+\begin{enumerate}
+    \item \textbf{简化约束表达}：访问约束可以简洁地表达为$\sum_j x_{ij} = w_i$和$\sum_j x_{ji} = w_i$，而不需要重复使用路径变量。
+    \item \textbf{访问计数}：$w_i$直接表示节点$i$是否被访问，便于表达“每个顾客必须被访问且只访问一次”的约束。
+    \item \textbf{分类约束}：可以清晰地表达2D/3D顾客分类约束：$w_i^{\text{truck}} = 1$当且仅当$i \in \mathcal{C}_{\text{2D}}$，$w_i^k = 1$当且仅当$i \in \mathcal{C}_{\text{3D}}$。
+\end{enumerate}
+
+\subsection{为什么碰撞避障变量是可选的？}
+
+\textbf{原因}：
+\begin{enumerate}
+    \item \textbf{计算复杂度}：精确的碰撞避障约束需要时空占用矩阵$\xi_{gx,gy,gz,t}^k$，其变量数量为$O(G^3 \times T_{\max} \times K)$，对于大规模问题会导致模型规模急剧增大。
+    \item \textbf{近似方法}：在实际应用中，可以使用启发式方法（如贪婪解码中的碰撞检测）来避免碰撞，而不必在数学模型中显式建模。
+    \item \textbf{两阶段求解}：可以采用两阶段方法：第一阶段求解不考虑碰撞的MILP模型，第二阶段通过碰撞检测和路径调整来确保可行性。
+\end{enumerate}
+
+\section{目标函数}
+
+\subsection{最小化总配送距离}
+
+目标函数为最小化车辆和所有无人机的总配送距离：
+
+\begin{equation}
+\label{eq:objective}
+\min \quad Z = \sum_{(i,j) \in \mathcal{A}_{\text{truck}}} d_{ij}^{\text{truck}} \cdot x_{ij}^{\text{truck}} + \sum_{k \in \mathcal{K}} \sum_{(i,j) \in \mathcal{A}_{\text{drone}}} d_{ij}^{\text{drone}} \cdot x_{ij}^k
+\end{equation}
+
+\textbf{说明}：
+\begin{itemize}
+    \item 第一项：车辆在2D平面的总行驶距离
+    \item 第二项：所有无人机在3D空间的总飞行距离
+    \item 距离计算使用欧几里得距离（2D或3D）
+\end{itemize}
+
+\subsection{可选：最小化总配送时间}
+
+如果考虑时间最小化，目标函数可以改为：
+
+\begin{equation}
+\label{eq:objective_time}
+\min \quad Z_{\text{time}} = \max\left\{t_0^{\text{truck}}, \max_{k \in \mathcal{K}} t_0^k\right\}
+\end{equation}
+
+其中$t_0^{\text{truck}}$和$t_0^k$分别表示车辆和无人机$k$返回depot的时间。
+
+\section{约束条件}
+
+\subsection{访问约束}
+
+\subsubsection{所有顾客必须被访问}
+
+对于每个顾客节点$i \in \mathcal{N} \setminus \{0\}$：
+
+\begin{equation}
+\label{eq:visit_all}
+\sum_{j \in \mathcal{N}, j \neq i} x_{ji}^{\text{truck}} + \sum_{k \in \mathcal{K}} \sum_{j \in \mathcal{N}, j \neq i} x_{ji}^k = 1
+\end{equation}
+
+\textbf{含义}：每个顾客必须被车辆或某架无人机访问且只访问一次。
+
+\subsubsection{每个顾客只能被访问一次}
+
+对于每个顾客节点$i \in \mathcal{N} \setminus \{0\}$：
+
+\begin{equation}
+\label{eq:visit_once}
+w_i^{\text{truck}} + \sum_{k \in \mathcal{K}} w_i^k \leq 1
+\end{equation}
+
+\textbf{含义}：每个顾客最多被访问一次（车辆和无人机不能同时访问同一顾客）。
+
+\subsubsection{2D/3D顾客分类约束}
+
+\begin{align}
+\label{eq:2d_only_truck}
+w_i^{\text{truck}} &= 1 \quad \forall i \in \mathcal{C}_{\text{2D}} \text{（如果车辆访问$i$，则$i$必须是2D顾客）} \\
+\label{eq:3d_only_drone}
+w_i^k &= 1 \Rightarrow i \in \mathcal{C}_{\text{3D}} \quad \forall i \in \mathcal{N}, k \in \mathcal{K} \text{（如果无人机$k$访问$i$，则$i$必须是3D顾客）}
+\end{align}
+
+\textbf{等价线性化}：
+\begin{align}
+w_i^{\text{truck}} &= 0 \quad \forall i \in \mathcal{C}_{\text{3D}} \\
+w_i^k &= 0 \quad \forall i \in \mathcal{C}_{\text{2D}}, k \in \mathcal{K}
+\end{align}
+
+\subsection{流平衡约束}
+
+\subsubsection{车辆流平衡}
+
+对于每个节点$i \in \mathcal{N}$：
+
+\begin{equation}
+\label{eq:flow_balance_truck}
+\sum_{j \in \mathcal{N}, j \neq i} x_{ij}^{\text{truck}} = \sum_{j \in \mathcal{N}, j \neq i} x_{ji}^{\text{truck}} = w_i^{\text{truck}}
+\end{equation}
+
+\textbf{含义}：如果车辆访问节点$i$，则必须有一条进入弧和一条离开弧。
+
+\subsubsection{无人机流平衡}
+
+对于每个节点$i \in \mathcal{N}$和每架无人机$k \in \mathcal{K}$：
+
+\begin{equation}
+\label{eq:flow_balance_drone}
+\sum_{j \in \mathcal{N}, j \neq i} x_{ij}^k = \sum_{j \in \mathcal{N}, j \neq i} x_{ji}^k = w_i^k
+\end{equation}
+
+\textbf{含义}：如果无人机$k$访问节点$i$，则必须有一条进入弧和一条离开弧。
+
+\subsubsection{Depot约束}
+
+车辆和无人机必须从depot出发并返回depot：
+
+\begin{align}
+\label{eq:depot_start_truck}
+\sum_{j \in \mathcal{N}, j \neq 0} x_{0j}^{\text{truck}} &= 1 \\
+\label{eq:depot_end_truck}
+\sum_{i \in \mathcal{N}, i \neq 0} x_{i0}^{\text{truck}} &= 1
+\end{align}
+
+对于每架无人机$k \in \mathcal{K}$，depot约束通过发射点和收集点变量间接实现（见协同约束）。
+
+\subsection{容量约束}
+
+\subsubsection{车辆容量约束}
+
+使用MTZ方法，对于每个弧$(i,j) \in \mathcal{A}_{\text{truck}}$，$j \neq 0$：
+
+\begin{equation}
+\label{eq:capacity_truck}
+u_j^{\text{truck}} \geq u_i^{\text{truck}} + q_j - M(1 - x_{ij}^{\text{truck}})
+\end{equation}
+
+其中$M$为大常数（例如$M = Q_{\text{truck}}$）。
+
+对于depot：
+\begin{equation}
+\label{eq:capacity_truck_depot}
+u_0^{\text{truck}} = 0
+\end{equation}
+
+容量限制：
+\begin{equation}
+\label{eq:capacity_limit_truck}
+q_i \leq u_i^{\text{truck}} \leq Q_{\text{truck}} \quad \forall i \in \mathcal{N}
+\end{equation}
+
+\subsubsection{无人机容量约束}
+
+对于每架无人机$k \in \mathcal{K}$和每个弧$(i,j) \in \mathcal{A}_{\text{drone}}$，$j \neq 0$：
+
+\begin{equation}
+\label{eq:capacity_drone}
+u_j^k \geq u_i^k + q_j \cdot y_j^k - M(1 - x_{ij}^k)
+\end{equation}
+
+对于发射点（假设发射点$l_i^k = 1$时，负载从0开始）：
+\begin{equation}
+\label{eq:capacity_drone_launch}
+u_i^k = 0 \quad \text{当} \quad l_i^k = 1
+\end{equation}
+
+容量限制：
+\begin{equation}
+\label{eq:capacity_limit_drone}
+q_i \cdot y_i^k \leq u_i^k \leq Q_k \quad \forall i \in \mathcal{N}, k \in \mathcal{K}
+\end{equation}
+
+\subsection{距离约束}
+
+\subsubsection{车辆距离约束}
+
+\begin{equation}
+\label{eq:distance_truck}
+\sum_{(i,j) \in \mathcal{A}_{\text{truck}}} d_{ij}^{\text{truck}} \cdot x_{ij}^{\text{truck}} \leq D_{\text{truck}}^{\max}
+\end{equation}
+
+\subsubsection{无人机距离约束}
+
+对于每架无人机$k \in \mathcal{K}$：
+
+\begin{equation}
+\label{eq:distance_drone}
+\sum_{(i,j) \in \mathcal{A}_{\text{drone}}} d_{ij}^{\text{drone}} \cdot x_{ij}^k \leq D_k^{\max}
+\end{equation}
+
+\textbf{注意}：距离计算涉及平方根（欧几里得距离），这是非线性项。在MIQCP模型中，可以通过引入辅助变量和二阶锥约束来线性化，或者使用分段线性近似。
+
+\subsection{协同约束（核心创新）}
+
+\subsubsection{发射点约束}
+
+每架无人机$k \in \mathcal{K}$必须从车辆路径上的一个2D顾客位置发射：
+
+\begin{equation}
+\label{eq:launch_point}
+\sum_{i \in \mathcal{C}_{\text{2D}}} l_i^k = 1 \quad \forall k \in \mathcal{K}
+\end{equation}
+
+如果无人机$k$从节点$i$发射（$l_i^k = 1$），则：
+\begin{itemize}
+    \item 车辆必须访问节点$i$：
+    \begin{equation}
+    \label{eq:launch_truck_visit}
+    l_i^k \leq w_i^{\text{truck}} \quad \forall i \in \mathcal{C}_{\text{2D}}, k \in \mathcal{K}
+    \end{equation}
+    
+    \item 无人机$k$的路径必须以节点$i$开始：
+    \begin{equation}
+    \label{eq:launch_drone_start}
+    \sum_{j \in \mathcal{N}, j \neq i} x_{ij}^k \geq l_i^k \quad \forall i \in \mathcal{C}_{\text{2D}}, k \in \mathcal{K}
+    \end{equation}
+    
+    \item 无人机$k$不能从其他节点开始：
+    \begin{equation}
+    \label{eq:launch_drone_no_other}
+    \sum_{j \in \mathcal{N}, j \neq i} x_{ij}^k = 0 \quad \forall i \in \mathcal{C}_{\text{2D}}, k \in \mathcal{K} \text{（当} l_i^k = 0 \text{时）}
+    \end{equation}
+\end{itemize}
+
+\textbf{等价线性化}（使用大$M$方法）：
+\begin{equation}
+\label{eq:launch_drone_start_linear}
+\sum_{j \in \mathcal{N}, j \neq i} x_{ij}^k \leq M \cdot l_i^k \quad \forall i \in \mathcal{C}_{\text{2D}}, k \in \mathcal{K}
+\end{equation}
+
+\subsubsection{收集点约束}
+
+每架无人机$k \in \mathcal{K}$必须返回到车辆路径上的一个2D顾客位置：
+
+\begin{equation}
+\label{eq:recovery_point}
+\sum_{i \in \mathcal{C}_{\text{2D}}} r_i^k = 1 \quad \forall k \in \mathcal{K}
+\end{equation}
+
+如果无人机$k$返回到节点$i$（$r_i^k = 1$），则：
+\begin{itemize}
+    \item 车辆必须访问节点$i$：
+    \begin{equation}
+    \label{eq:recovery_truck_visit}
+    r_i^k \leq w_i^{\text{truck}} \quad \forall i \in \mathcal{C}_{\text{2D}}, k \in \mathcal{K}
+    \end{equation}
+    
+    \item 无人机$k$的路径必须以节点$i$结束：
+    \begin{equation}
+    \label{eq:recovery_drone_end}
+    \sum_{j \in \mathcal{N}, j \neq i} x_{ji}^k \geq r_i^k \quad \forall i \in \mathcal{C}_{\text{2D}}, k \in \mathcal{K}
+    \end{equation}
+    
+    \item 收集点必须在发射点之后（车辆路径顺序）：
+    \begin{equation}
+    \label{eq:recovery_after_launch}
+    r_i^k + l_j^k \leq 1 + \delta_{ij}^{\text{truck}} \quad \forall i, j \in \mathcal{C}_{\text{2D}}, i \neq j, k \in \mathcal{K}
+    \end{equation}
+    
+    其中$\delta_{ij}^{\text{truck}} \in \{0,1\}$表示车辆路径中节点$i$在节点$j$之前访问（需要额外的MTZ约束来定义）。
+\end{itemize}
+
+\subsubsection{时间协调约束}
+
+无人机$k$的完成时间必须不超过车辆到达收集点的时间：
+
+对于每架无人机$k \in \mathcal{K}$和每个可能的收集点$i \in \mathcal{C}_{\text{2D}}$：
+
+\begin{equation}
+\label{eq:time_coordination}
+t_i^k \leq t_i^{\text{truck}} + M(1 - r_i^k) \quad \forall i \in \mathcal{C}_{\text{2D}}, k \in \mathcal{K}
+\end{equation}
+
+其中$t_i^k$是无人机$k$到达收集点$i$的时间，$t_i^{\text{truck}}$是车辆到达节点$i$的时间。
+
+\textbf{时间计算约束}：
+
+车辆时间：
+\begin{equation}
+\label{eq:time_truck}
+t_j^{\text{truck}} \geq t_i^{\text{truck}} + \frac{d_{ij}^{\text{truck}}}{v_{\text{truck}}} - M(1 - x_{ij}^{\text{truck}}) \quad \forall (i,j) \in \mathcal{A}_{\text{truck}}
+\end{equation}
+
+无人机时间：
+\begin{equation}
+\label{eq:time_drone}
+t_j^k \geq t_i^k + \frac{d_{ij}^{\text{drone}}}{v_k} - M(1 - x_{ij}^k) \quad \forall (i,j) \in \mathcal{A}_{\text{drone}}, k \in \mathcal{K}
+\end{equation}
+
+发射时间同步：
+\begin{equation}
+\label{eq:time_launch_sync}
+t_i^k = t_i^{\text{truck}} \quad \text{当} \quad l_i^k = 1, \forall i \in \mathcal{C}_{\text{2D}}, k \in \mathcal{K}
+\end{equation}
+
+\textbf{等价线性化}：
+\begin{align}
+t_i^k &\geq t_i^{\text{truck}} - M(1 - l_i^k) \\
+t_i^k &\leq t_i^{\text{truck}} + M(1 - l_i^k)
+\end{align}
+
+\subsection{子回路消除约束（MTZ方法）}
+
+\subsubsection{车辆子回路消除}
+
+对于每个弧$(i,j) \in \mathcal{A}_{\text{truck}}$，$i \neq 0$，$j \neq 0$，$i \neq j$：
+
+\begin{equation}
+\label{eq:mtz_truck}
+u_j^{\text{truck}} \geq u_i^{\text{truck}} + 1 - n(1 - x_{ij}^{\text{truck}})
+\end{equation}
+
+对于depot：
+\begin{equation}
+\label{eq:mtz_truck_depot}
+u_0^{\text{truck}} = 0, \quad 1 \leq u_i^{\text{truck}} \leq n \quad \forall i \in \mathcal{N} \setminus \{0\}
+\end{equation}
+
+\subsubsection{无人机子回路消除}
+
+对于每架无人机$k \in \mathcal{K}$和每个弧$(i,j) \in \mathcal{A}_{\text{drone}}$，$i \neq j$：
+
+\begin{equation}
+\label{eq:mtz_drone}
+u_j^k \geq u_i^k + y_j^k - |\mathcal{C}_{\text{3D}}|(1 - x_{ij}^k)
+\end{equation}
+
+对于发射点：
+\begin{equation}
+\label{eq:mtz_drone_launch}
+u_i^k = 0 \quad \text{当} \quad l_i^k = 1, \quad 0 \leq u_i^k \leq |\mathcal{C}_{\text{3D}}| \quad \forall i \in \mathcal{N}, k \in \mathcal{K}
+\end{equation}
+
+\subsection{碰撞避障约束（可选，MIQCP形式）}
+
+\subsubsection{时空占用约束}
+
+如果无人机$k$在时间$t$占用格栅单元$(gx, gy, gz)$，则：
+
+\begin{equation}
+\label{eq:collision_occupancy}
+\xi_{gx,gy,gz,t}^k = 1 \Leftrightarrow \text{无人机$k$在时间$t$位于格栅单元$(gx, gy, gz)$}
+\end{equation}
+
+\textbf{实现方式}：通过路径变量$x_{ij}^k$和时间变量$t_i^k$，结合轨迹生成函数，可以确定$\xi_{gx,gy,gz,t}^k$的值。这通常需要额外的辅助变量和约束来线性化。
+
+\subsubsection{碰撞避免约束}
+
+对于任意两架不同的无人机$k_1, k_2 \in \mathcal{K}$，$k_1 \neq k_2$，以及任意时间$t$和相邻格栅单元：
+
+\begin{equation}
+\label{eq:collision_avoidance}
+\sum_{gx,gy,gz} \xi_{gx,gy,gz,t}^{k_1} \cdot \xi_{gx',gy',gz',t}^{k_2} \leq 0
+\end{equation}
+
+其中$(gx', gy', gz')$是与$(gx, gy, gz)$曼哈顿距离$\leq 1$的格栅单元（考虑安全距离$d_{\text{safe}}$）。
+
+\textbf{线性化}：引入辅助二进制变量$\zeta_{gx,gy,gz,t}^{k_1,k_2} = \xi_{gx,gy,gz,t}^{k_1} \cdot \xi_{gx',gy',gz',t}^{k_2}$，并添加约束：
+\begin{align}
+\zeta_{gx,gy,gz,t}^{k_1,k_2} &\leq \xi_{gx,gy,gz,t}^{k_1} \\
+\zeta_{gx,gy,gz,t}^{k_1,k_2} &\leq \xi_{gx',gy',gz',t}^{k_2} \\
+\zeta_{gx,gy,gz,t}^{k_1,k_2} &\geq \xi_{gx,gy,gz,t}^{k_1} + \xi_{gx',gy',gz',t}^{k_2} - 1
+\end{align}
+
+然后约束变为：
+\begin{equation}
+\label{eq:collision_avoidance_linear}
+\sum_{gx,gy,gz} \zeta_{gx,gy,gz,t}^{k_1,k_2} = 0
+\end{equation}
+
+\section{模型复杂度分析}
+
+\subsection{变量数量}
+
+\begin{itemize}
+    \item \textbf{车辆路径变量}：$O(n^2)$个二进制变量$x_{ij}^{\text{truck}}$，$O(n)$个连续变量$u_i^{\text{truck}}$和$t_i^{\text{truck}}$
+    \item \textbf{无人机路径变量}：$O(K \times n^2)$个二进制变量$x_{ij}^k$，$O(K \times n)$个连续变量$u_i^k$和$t_i^k$
+    \item \textbf{协同变量}：$O(K \times |\mathcal{C}_{\text{2D}}|)$个二进制变量$l_i^k$和$r_i^k$，$O(K \times |\mathcal{C}_{\text{3D}}|)$个二进制变量$y_i^k$
+    \item \textbf{辅助变量}：$O(n)$个$w_i^{\text{truck}}$，$O(K \times n)$个$w_i^k$
+    \item \textbf{碰撞避障变量}（可选）：$O(K \times G^3 \times T_{\max})$个二进制变量$\xi_{gx,gy,gz,t}^k$
+    
+    \textbf{总计}：对于$n=20$，$K=3$，$|\mathcal{C}_{\text{2D}}|=12$，$|\mathcal{C}_{\text{3D}}|=8$，不考虑碰撞避障时，变量数量约为：
+    \begin{align}
+    &\text{二进制变量}：20^2 + 3 \times 20^2 + 3 \times 12 \times 2 + 3 \times 8 + 20 + 3 \times 20 \\
+    &= 400 + 1200 + 72 + 24 + 20 + 60 = 1776 \text{个}
+    \end{align}
+    \begin{align}
+    &\text{连续变量}：20 \times 2 + 3 \times 20 \times 2 = 40 + 120 = 160 \text{个}
+    \end{align}
+\end{itemize}
+
+\subsection{约束数量}
+
+\begin{itemize}
+    \item \textbf{访问约束}：$O(n)$个
+    \item \textbf{流平衡约束}：$O(n + K \times n)$个
+    \item \textbf{容量约束}：$O(n^2 + K \times n^2)$个（MTZ）
+    \item \textbf{距离约束}：$1 + K$个
+    \item \textbf{协同约束}：$O(K \times |\mathcal{C}_{\text{2D}}|)$个
+    \item \textbf{时间协调约束}：$O(K \times |\mathcal{C}_{\text{2D}}| + n^2 + K \times n^2)$个
+    \item \textbf{子回路消除约束}：$O(n^2 + K \times n^2)$个（MTZ）
+    \item \textbf{碰撞避障约束}（可选）：$O(K^2 \times G^3 \times T_{\max})$个
+    
+    \textbf{总计}：对于$n=20$，$K=3$，不考虑碰撞避障时，约束数量约为$O(10^3)$量级。
+\end{itemize}
+
+\subsection{问题类型}
+
+\begin{itemize}
+    \item \textbf{如果不考虑碰撞避障}：\textbf{MILP（混合整数线性规划）}，因为所有约束都是线性的（距离约束中的平方根可以通过分段线性近似或辅助变量处理）。
+    \item \textbf{如果考虑精确的3D距离和碰撞避障}：\textbf{MIQCP（混合整数二阶锥规划）}，因为距离计算涉及二次项，碰撞避障涉及二次约束。
+\end{itemize}
+
+\section{求解建议}
+
+\subsection{精确求解方法}
+
+\begin{enumerate}
+    \item \textbf{商业求解器}：使用Gurobi、CPLEX或XPRESS等商业MILP/MIQCP求解器。
+    \item \textbf{预处理}：
+    \begin{itemize}
+        \item 固定变量：根据2D/3D分类，固定某些路径变量为0
+        \item 变量消除：对于不可能访问的弧，提前消除
+        \item 约束强化：使用更紧的MTZ约束或DFJ约束
+    \end{itemize}
+    \item \textbf{分解方法}：采用Benders分解或拉格朗日松弛，将车辆路径和无人机路径解耦。
+\end{enumerate}
+
+\subsection{启发式方法}
+
+\begin{enumerate}
+    \item \textbf{两阶段方法}：
+    \begin{itemize}
+        \item 第一阶段：求解不考虑碰撞避障的MILP模型
+        \item 第二阶段：通过碰撞检测和路径调整确保可行性
+    \end{itemize}
+    \item \textbf{元启发式}：使用遗传算法、模拟退火、变邻域搜索等。
+    \item \textbf{机器学习方法}：如当前系统使用的深度强化学习（REINFORCE + 贪婪解码）。
+\end{enumerate}
+
+\section{总结}
+
+本文档提供了车辆-异质无人机三维协同配送问题（VDCDP）的完整MILP/MIQCP数学建模，包括：
+
+\begin{enumerate}
+    \item \textbf{完整的决策变量定义}：路径变量、时间变量、协同变量、辅助变量等，并详细说明了每个变量设置的原因。
+    \item \textbf{目标函数}：最小化总配送距离（或总配送时间）。
+    \item \textbf{全面的约束条件}：访问约束、容量约束、距离约束、协同约束、时间协调约束、子回路消除约束、碰撞避障约束等。
+    \item \textbf{复杂度分析}：变量数量、约束数量、问题类型（MILP vs MIQCP）。
+    \item \textbf{求解建议}：精确求解方法和启发式方法。
+\end{enumerate}
+
+该模型可以作为精确求解的基础，也可以作为启发式方法的参考基准。
+
+\vspace{2cm}
+
+\begin{center}
+\textbf{文档版本}：v1.0 \\
+\textbf{最后更新}：\today \\
+\textbf{作者}：VDCDP System Development Team
+\end{center}
+
+\end{document}
+

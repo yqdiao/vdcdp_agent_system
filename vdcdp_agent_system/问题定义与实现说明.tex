@@ -1,0 +1,1257 @@
+\documentclass[12pt,a4paper]{article}
+
+% 中文支持
+\usepackage[UTF8]{ctex}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algorithmicx}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usepackage{float}
+
+% 页面设置
+\geometry{left=2.5cm,right=2.5cm,top=3cm,bottom=3cm}
+
+% 代码样式
+\lstset{
+    language=Python,
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue}\bfseries,
+    commentstyle=\color{green!60!black},
+    stringstyle=\color{red},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    stepnumber=1,
+    numbersep=5pt,
+    frame=single,
+    breaklines=true,
+    breakatwhitespace=true,
+    tabsize=4,
+    showstringspaces=false
+}
+
+% 超链接设置
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={车辆-异质无人机三维协同配送问题（VDCDP）定义与实现说明},
+    pdfauthor={VDCDP System Development Team}
+}
+
+% 标题信息
+\title{\textbf{车辆-异质无人机三维协同配送问题（VDCDP）\\定义与实现说明}}
+\author{VDCDP System Development Team}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\section{问题定义}
+
+\subsection{问题名称}
+
+\textbf{车辆-异质无人机三维协同配送与避障问题（Vehicle-Drone 3D Collaborative Delivery Problem, VDCDP）}
+
+\subsection{问题描述}
+
+在一个三维配送环境中，存在：
+\begin{itemize}
+    \item \textbf{1辆车辆（Truck）}：在地面（2D平面）行驶，服务地面顾客
+    \item \textbf{$K$架异质无人机（Heterogeneous Drones）}：在三维空间飞行，服务空中顾客
+    \item \textbf{1个配送中心（Depot）}：所有车辆和无人机的起点和终点
+    \item \textbf{$n$个顾客（Customers）}：分为2D顾客（地面）和3D顾客（空中）
+\end{itemize}
+
+\textbf{核心特点}：
+\begin{itemize}
+    \item 车辆和无人机是\textbf{协同系统}，不是两个独立系统
+    \item 无人机从车辆上发射，返回车辆
+    \item 车辆携带所有无人机从depot出发，携带所有无人机返回depot
+\end{itemize}
+
+\subsection{问题目标}
+
+\textbf{最小化总配送距离}（或总配送时间），同时满足所有约束条件。
+
+\textbf{目标函数}：
+\begin{equation}
+\min \quad \text{total\_distance} = d_{\text{truck}} + \sum_{k=1}^{K} d_{\text{drone}_k}
+\end{equation}
+
+其中：
+\begin{itemize}
+    \item $d_{\text{truck}}$：车辆路径的总距离（2D平面）
+    \item $d_{\text{drone}_k}$：第$k$架无人机路径的总距离（3D空间）
+\end{itemize}
+
+\subsection{顾客分类}
+
+\textbf{自动分类机制}（基于$z$坐标）：
+\begin{itemize}
+    \item \textbf{2D顾客}：$z$坐标 $< 1.0$米 $\rightarrow$ 由车辆服务（地面配送）
+    \item \textbf{3D顾客}：$z$坐标 $\geq 1.0$米 $\rightarrow$ 由无人机服务（空中配送）
+\end{itemize}
+
+\textbf{分类代码位置}：\texttt{data\_generator.py} 第10-61行（\texttt{CustomerClassifier}类）
+
+\section{约束条件}
+
+\subsection{访问约束（必须满足）}
+
+\subsubsection{所有顾客必须被访问}
+\begin{itemize}
+    \item \textbf{硬约束}：所有$n$个顾客都必须被访问
+    \item \textbf{实现}：\texttt{trainer.py} 第100-160行（\texttt{check\_constraints}函数）
+    \item \textbf{惩罚}：每个未访问的顾客惩罚1000距离单位（\texttt{trainer.py} 第131行）
+\end{itemize}
+
+\subsubsection{每个顾客只能被访问一次}
+\begin{itemize}
+    \item \textbf{硬约束}：每个顾客只能被访问一次（不能重复访问）
+    \item \textbf{实现}：\texttt{trainer.py} 第100-160行（\texttt{check\_constraints}函数）
+    \item \textbf{惩罚}：每个重复访问的顾客惩罚500距离单位（\texttt{trainer.py} 第134行）
+\end{itemize}
+
+\subsubsection{2D/3D顾客分类约束}
+\begin{itemize}
+    \item \textbf{硬约束}：
+    \begin{itemize}
+        \item 2D顾客只能由车辆访问
+        \item 3D顾客只能由无人机访问
+    \end{itemize}
+    \item \textbf{实现}：
+    \begin{itemize}
+        \item 车辆路径只访问2D顾客（\texttt{trainer.py} 第350-382行）
+        \item 无人机路径只访问3D顾客（\texttt{trainer.py} 第384-555行）
+    \end{itemize}
+\end{itemize}
+
+\subsection{容量约束}
+
+\subsubsection{车辆容量约束}
+\begin{itemize}
+    \item \textbf{约束}：车辆当前负载 + 下一个顾客需求 $\leq$ 车辆容量
+    \item \textbf{实现}：\texttt{trainer.py} 第363-373行
+    \item \textbf{处理}：如果容量不足，车辆返回depot重新装货（\texttt{trainer.py} 第375-377行）
+\end{itemize}
+
+\textbf{代码逻辑}：
+\begin{lstlisting}
+if current_load + all_demands[idx] <= truck_capacity:
+    # 可以访问该顾客
+    solution['truck_path'].append(best_node)
+else:
+    # 容量不足，返回depot重新装货
+    solution['truck_path'].append(0)
+    current_load = 0.0
+\end{lstlisting}
+
+\subsubsection{无人机容量约束}
+\begin{itemize}
+    \item \textbf{约束}：无人机当前负载 + 下一个顾客需求 $\leq$ 无人机容量
+    \item \textbf{实现}：\texttt{trainer.py} 第391-393行
+    \item \textbf{处理}：如果容量不足，跳过该顾客，选择其他顾客
+\end{itemize}
+
+\textbf{代码逻辑}：
+\begin{lstlisting}
+if current_load + all_demands[idx] > drone_capacities[k]:
+    continue  # 跳过该顾客
+\end{lstlisting}
+
+\subsection{距离约束}
+
+\subsubsection{车辆距离约束}
+\begin{itemize}
+    \item \textbf{约束}：车辆总行驶距离 $\leq$ 最大行驶距离
+    \item \textbf{实现}：配置中有\texttt{max\_distance\_factor}，但当前代码中未严格检查
+    \item \textbf{说明}：车辆可以多次返回depot重新装货，所以距离约束相对宽松
+\end{itemize}
+
+\subsubsection{无人机距离约束}
+\begin{itemize}
+    \item \textbf{约束}：无人机总飞行距离 $\leq$ 无人机最大航程
+    \item \textbf{实现}：\texttt{trainer.py} 第395-408行
+    \item \textbf{计算}：总距离 = 发射点$\rightarrow$顾客1$\rightarrow$顾客2$\rightarrow\cdots\rightarrow$收集点
+\end{itemize}
+
+\textbf{代码逻辑}：
+\begin{lstlisting}
+dist_to_customer = np.linalg.norm(customer_pos - last_pos)
+dist_back_to_recovery = np.linalg.norm(customer_pos - recovery_pos_3d)
+total_dist = current_range + dist_to_customer + dist_back_to_recovery
+
+if total_dist > drone_max_ranges[k]:
+    continue  # 超过最大航程，跳过该顾客
+\end{lstlisting}
+
+\subsection{协同约束（核心创新）}
+
+\subsubsection{发射点约束}
+\begin{itemize}
+    \item \textbf{约束}：无人机必须从车辆路径上的2D顾客位置发射
+    \item \textbf{实现}：\texttt{trainer.py} 第417-450行
+    \item \textbf{策略}：选择距离3D顾客最近的2D顾客作为发射点
+\end{itemize}
+
+\textbf{优化策略}：
+\begin{lstlisting}
+# 计算每个2D顾客到所有未访问3D顾客的平均距离
+for truck_node in truck_2d_only:
+    truck_pos_3d = np.array([truck_pos_2d[0], truck_pos_2d[1], 0.0])
+    total_dist = 0.0
+    for drone_idx in unvisited_drone:
+        dist = np.linalg.norm(drone_customer_pos - truck_pos_3d)
+        total_dist += dist
+    avg_distance = total_dist / count
+    # 选择平均距离最小的2D顾客作为发射点
+\end{lstlisting}
+
+\subsubsection{收集点约束}
+\begin{itemize}
+    \item \textbf{约束}：无人机必须返回车辆路径上的2D顾客位置
+    \item \textbf{实现}：\texttt{trainer.py} 第556-620行
+    \item \textbf{策略}：根据时间协调动态选择收集点
+\end{itemize}
+
+\textbf{优化策略}：
+\begin{lstlisting}
+# 计算无人机完成配送的时间
+estimated_drone_time = calculate_drone_completion_time(
+    temp_drone_path, all_coords_3d, drone_velocity, launch_node
+)
+
+# 计算发射时间（车辆到达发射点的时间）
+launch_time = truck_arrival_times.get(launch_node, 0.0)
+drone_completion_time = launch_time + estimated_drone_time
+
+# 选择车辆到达时间 >= 无人机完成时间的收集点
+for node in truck_path_after_launch:
+    truck_arrival = truck_arrival_times.get(node)
+    if truck_arrival >= drone_completion_time:
+        # 找到满足时间约束的收集点
+        wait_time = truck_arrival - drone_completion_time
+        # 选择等待时间最小的收集点
+\end{lstlisting}
+
+\subsubsection{时间协调约束}
+\begin{itemize}
+    \item \textbf{约束}：无人机完成时间 $\leq$ 车辆到达收集点时间
+    \item \textbf{实现}：\texttt{trainer.py} 第38-98行（时间计算函数）
+    \item \textbf{策略}：确保无人机在车辆到达收集点之前完成配送
+\end{itemize}
+
+\textbf{时间计算函数}：
+\begin{itemize}
+    \item \texttt{calculate\_truck\_arrival\_times()}：计算车辆到达每个节点的时间
+    \item \texttt{calculate\_drone\_completion\_time()}：计算无人机完成配送的时间
+\end{itemize}
+
+\subsection{碰撞避障约束}
+
+\subsubsection{无人机碰撞检测}
+\begin{itemize}
+    \item \textbf{约束}：多架无人机在三维空间中不能碰撞
+    \item \textbf{实现}：\texttt{collision\_checker.py} 第9-119行（\texttt{CollisionChecker3D}类）
+    \item \textbf{方法}：
+    \begin{itemize}
+        \item 三维空间格栅化
+        \item 速度分解方法生成轨迹
+        \item 曼哈顿距离检测碰撞
+    \end{itemize}
+\end{itemize}
+
+\textbf{代码位置}：
+\begin{itemize}
+    \item 轨迹生成：\texttt{collision\_checker.py} 第35-72行
+    \item 碰撞检测：\texttt{collision\_checker.py} 第74-99行
+    \item 路径预留：\texttt{collision\_checker.py} 第101-114行
+\end{itemize}
+
+\subsubsection{车辆碰撞检测}
+\begin{itemize}
+    \item \textbf{说明}：车辆在2D平面行驶，不存在高度冲突，无需碰撞检测
+\end{itemize}
+
+\section{求解方法}
+
+\subsection{整体求解框架}
+
+本系统采用\textbf{深度强化学习（Deep Reinforcement Learning）}方法求解VDCDP问题，具体使用\textbf{REINFORCE策略梯度算法}结合\textbf{贪婪解码（Greedy Decoding）}策略。
+
+\subsection{模型架构}
+
+\subsubsection{编码器-解码器架构}
+
+系统采用编码器-解码器（Encoder-Decoder）架构：
+
+\begin{enumerate}
+    \item \textbf{GNN编码器}：提取混合2D/3D空间结构特征
+    \item \textbf{Transformer编码器}：全局特征提取
+    \item \textbf{注意力解码器}：生成车辆和无人机的选择分数
+\end{enumerate}
+
+\subsubsection{节点特征构建}
+
+对于每个节点$i$，构建特征向量：
+\begin{equation}
+\mathbf{f}_i = [x_i, y_i, z_i, \delta_i, z_{\text{norm}}, |z_i - z_0|]
+\end{equation}
+
+其中：
+\begin{itemize}
+    \item $(x_i, y_i, z_i)$：节点坐标
+    \item $\delta_i = d_i / C$：归一化需求量（$d_i$为需求量，$C$为容量）
+    \item $z_{\text{norm}} = z_i / 100$：归一化高度
+    \item $|z_i - z_0|$：相对于depot的高度差
+\end{itemize}
+
+\subsubsection{掩码机制}
+
+使用掩码区分2D和3D顾客：
+\begin{align}
+\text{truck\_mask}_i &= \begin{cases}
+1 & \text{如果节点$i$是2D顾客或depot} \\
+0 & \text{否则}
+\end{cases} \\
+\text{drone\_mask}_i &= \begin{cases}
+1 & \text{如果节点$i$是3D顾客} \\
+0 & \text{否则}
+\end{cases}
+\end{align}
+
+\subsection{REINFORCE训练算法}
+
+\subsubsection{策略梯度方法}
+
+使用REINFORCE策略梯度方法训练模型：
+
+\begin{algorithm}[H]
+\caption{REINFORCE训练算法}
+\begin{algorithmic}[1]
+\REQUIRE 模型参数$\theta$，训练轮数$T$，批次大小$B$
+\FOR{epoch $= 1$ to $T$}
+    \FOR{batch $= 1$ to $B$}
+        \STATE 生成训练实例$\mathcal{I}$
+        \STATE 模型前向传播：$(\mathbf{s}_{\text{truck}}, \{\mathbf{s}_{\text{drone}_k}\}) = f_\theta(\mathcal{I})$
+        \STATE 贪婪解码：$\pi = \text{GreedyDecode}(\mathbf{s}_{\text{truck}}, \{\mathbf{s}_{\text{drone}_k}\}, \mathcal{I})$
+        \STATE 计算奖励：$R = \text{ComputeReward}(\pi, \mathcal{I})$
+        \STATE 计算损失：$\mathcal{L} = -\log P(\pi | \mathbf{s}) \cdot R$
+        \STATE 反向传播：$\nabla_\theta \mathcal{L}$
+        \STATE 更新参数：$\theta \leftarrow \theta - \alpha \nabla_\theta \mathcal{L}$
+    \ENDFOR
+\ENDFOR
+\end{algorithmic}
+\end{algorithm}
+
+\subsubsection{损失函数}
+
+对于车辆路径，损失函数为：
+\begin{equation}
+\mathcal{L}_{\text{truck}} = -\frac{1}{|\pi_{\text{truck}}|} \sum_{i \in \pi_{\text{truck}}} \log P(i | \mathbf{s}_{\text{truck}}) \cdot R
+\end{equation}
+
+对于无人机路径，损失函数为：
+\begin{equation}
+\mathcal{L}_{\text{drone}} = -\frac{1}{K} \sum_{k=1}^{K} \frac{1}{|\pi_{\text{drone}_k}|} \sum_{i \in \pi_{\text{drone}_k}} \log P(i | \mathbf{s}_{\text{drone}_k}) \cdot R
+\end{equation}
+
+总损失：
+\begin{equation}
+\mathcal{L} = \mathcal{L}_{\text{truck}} + \mathcal{L}_{\text{drone}}
+\end{equation}
+
+\subsubsection{奖励函数}
+
+奖励函数定义为负的总配送距离加上约束惩罚：
+\begin{equation}
+R = -(d_{\text{total}} + \text{penalty})
+\end{equation}
+
+其中：
+\begin{align}
+d_{\text{total}} &= d_{\text{truck}} + \sum_{k=1}^{K} d_{\text{drone}_k} \\
+\text{penalty} &= 1000 \times |\mathcal{C}_{\text{missing}}| + 500 \times |\mathcal{C}_{\text{duplicate}}|
+\end{align}
+
+其中：
+\begin{itemize}
+    \item $|\mathcal{C}_{\text{missing}}|$：未访问的顾客数量
+    \item $|\mathcal{C}_{\text{duplicate}}|$：重复访问的顾客数量
+\end{itemize}
+
+\subsection{损失函数与目标函数的关系}
+
+本节从优化目标（代价函数）出发，严格推导当前强化学习损失函数与目标函数之间的对应关系，并解释 Actor-Critic 结构中各项损失的含义。
+
+\subsubsection{优化目标（代价形式）}
+
+对每一次完整的配送轨迹（车辆路径 + 所有无人机路径）记为$\tau$，定义单次轨迹代价：
+\begin{equation}
+    C(\tau)
+    = d_{\text{truck}}(\tau)
+    + \sum_{k=1}^{K} d_{\text{drone}_k}(\tau)
+    + \lambda_{\text{miss}} \, |\mathcal{C}_{\text{missing}}(\tau)|
+    + \lambda_{\text{dup}} \, |\mathcal{C}_{\text{duplicate}}(\tau)|,
+\end{equation}
+其中：
+\begin{itemize}
+    \item $d_{\text{truck}}(\tau)$：车辆在2D平面的总行驶距离；
+    \item $d_{\text{drone}_k}(\tau)$：第$k$架无人机在3D空间的总飞行距离；
+    \item $\mathcal{C}_{\text{missing}}(\tau)$：未被访问的顾客集合；
+    \item $\mathcal{C}_{\text{duplicate}}(\tau)$：被重复访问的顾客集合；
+    \item $\lambda_{\text{miss}} = 1000$，$\lambda_{\text{dup}} = 500$ 为约束惩罚权重（与实现中的数值一致）。
+\end{itemize}
+
+系统的\textbf{优化目标}是最小化在当前策略$\pi_\theta$下的\textbf{期望代价}：
+\begin{equation}
+    J_{\text{cost}}(\theta)
+    = \mathbb{E}_{\tau \sim \pi_\theta}[C(\tau)].
+\end{equation}
+
+\subsubsection{奖励形式与目标函数}
+
+在实现中，为了使用强化学习的“最大化”框架，将代价$C(\tau)$转化为奖励$R(\tau)$：
+\begin{equation}
+    R(\tau) = -C(\tau)
+    = -\left(
+        d_{\text{truck}}(\tau)
+        + \sum_{k=1}^{K} d_{\text{drone}_k}(\tau)
+        + \lambda_{\text{miss}} |\mathcal{C}_{\text{missing}}(\tau)|
+        + \lambda_{\text{dup}} |\mathcal{C}_{\text{duplicate}}(\tau)|
+    \right).
+\end{equation}
+
+对应的\textbf{强化学习优化目标}写成最大化期望奖励：
+\begin{equation}
+    J_{\text{reward}}(\theta)
+    = \mathbb{E}_{\tau \sim \pi_\theta}[R(\tau)].
+\end{equation}
+
+显然有：
+\begin{equation}
+    J_{\text{reward}}(\theta)
+    = - J_{\text{cost}}(\theta),
+\end{equation}
+因此：
+\begin{equation}
+    \arg\min_{\theta} J_{\text{cost}}(\theta)
+    \;\Longleftrightarrow\;
+    \arg\max_{\theta} J_{\text{reward}}(\theta).
+\end{equation}
+
+也就是说，\textbf{最小化总代价（总距离+约束惩罚）等价于最大化定义好的奖励}。
+
+\subsubsection{策略梯度与策略损失（Actor 部分）}
+
+设$\pi_\theta(a|s)$为由参数$\theta$定义的策略（车辆/无人机在状态$s$下选择节点$a$的概率），对应的策略梯度（REINFORCE 形式）为：
+\begin{equation}
+    \nabla_\theta J_{\text{reward}}(\theta)
+    = \mathbb{E}_{\pi_\theta}\big[
+        \nabla_\theta \log \pi_\theta(a|s) \cdot A(s,a)
+    \big],
+\end{equation}
+其中$A(s,a)$为\textbf{优势函数}（advantage）：
+\begin{equation}
+    A(s,a) = Q(s,a) - b(s),
+\end{equation}
+其中$b(s)$为任意基线（baseline），常见选择为状态价值$V(s)$或其平滑近似。
+
+在本系统中，单一轨迹级别上近似为：
+\begin{equation}
+    A(\tau) \approx R(\tau) - b,
+\end{equation}
+即用总奖励减去一个标量基线（Actor-Critic 中由 Critic 预测，或移动平均近似）。
+
+为了用\textbf{最小化损失}的形式实现上述最大化过程，采用如下策略损失：
+\begin{equation}
+    \mathcal{L}_{\text{policy}}(\theta)
+    = - \mathbb{E}_{\pi_\theta}
+    \big[ \log \pi_\theta(a|s) \cdot A(s,a) \big],
+\end{equation}
+满足：
+\begin{equation}
+    \nabla_\theta \mathcal{L}_{\text{policy}}(\theta)
+    = - \nabla_\theta J_{\text{reward}}(\theta),
+\end{equation}
+即\textbf{最小化策略损失等价于最大化期望奖励，从而间接最小化原始代价目标函数}。
+
+具体到车辆和无人机路径，损失可写为（与前节公式一致）：
+\begin{align}
+    \mathcal{L}_{\text{truck}}
+    &= -\frac{1}{|\pi_{\text{truck}}|}
+       \sum_{i \in \pi_{\text{truck}}}
+       \log P_\theta(i | \mathbf{s}_{\text{truck}}) \cdot A, \\\\
+    \mathcal{L}_{\text{drone}}
+    &= -\frac{1}{K} \sum_{k=1}^{K}
+       \frac{1}{|\pi_{\text{drone}_k}|}
+       \sum_{i \in \pi_{\text{drone}_k}}
+       \log P_\theta(i | \mathbf{s}_{\text{drone}_k}) \cdot A,
+\end{align}
+其中$A$为归一化优势（实现中使用$A = \frac{R-b}{\max(|R-b|,1)}$以稳定数值）。
+
+\subsubsection{价值函数损失（Critic 部分）}
+
+为降低策略梯度的方差，本系统引入\textbf{价值网络（Critic）}，预测当前状态（或整图嵌入）对应的期望奖励：
+\begin{equation}
+    V_\phi(s) \approx \mathbb{E}_{\pi_\theta}[R(\tau) \mid s],
+\end{equation}
+其中$\phi$为价值网络参数（在实现中与$\theta$共享部分特征网络）。
+
+Critic 的训练目标是让$V_\phi(s)$尽可能接近真实回报$R(\tau)$，对应的损失为：
+\begin{equation}
+    \mathcal{L}_{\text{value}}(\phi)
+    = \mathbb{E}\big[ (V_\phi(s) - R(\tau))^2 \big],
+\end{equation}
+实现中使用均方误差（MSE）形式，并在总损失中加权：
+\begin{equation}
+    \mathcal{L}_{\text{critic}} = \text{critic\_coef} \cdot \mathcal{L}_{\text{value}},
+\end{equation}
+其中$\text{critic\_coef}$为一个较小的权重（默认$0.5$），防止价值项过度主导训练。
+
+同时，优势函数采用：
+\begin{equation}
+    A(s,a) = R(\tau) - V_\phi(s),
+\end{equation}
+即\textbf{用 Critic 的预测作为自适应基线}，从而显著降低策略梯度的方差，提升收敛稳定性。
+
+\subsubsection{熵正则与总损失}
+
+为了避免策略过早收敛到较差的局部最优，引入熵正则项，鼓励策略在训练早期保持足够的探索：
+\begin{equation}
+    \mathcal{H}(\pi_\theta)
+    = - \sum_{a} \pi_\theta(a|s) \log \pi_\theta(a|s),
+\end{equation}
+实现中对车辆和每架无人机的分布分别计算熵并累加，得到总熵$\mathcal{H}_{\text{total}}$。熵正则项写为：
+\begin{equation}
+    \mathcal{L}_{\text{entropy}}
+    = - \lambda_{\text{entropy}} \, \mathcal{H}_{\text{total}},
+\end{equation}
+其中$\lambda_{\text{entropy}} > 0$为熵系数（实现中默认$10^{-3}$的量级）。
+
+最终，总损失函数可以写为：
+\begin{equation}
+    \boxed{
+    \mathcal{L}_{\text{total}}(\theta, \phi)
+    = \mathcal{L}_{\text{policy}}(\theta)
+    + \underbrace{\text{critic\_coef} \cdot \mathcal{L}_{\text{value}}(\phi)}_{\text{价值网络拟合 }R}
+    - \underbrace{\lambda_{\text{entropy}} \cdot \mathcal{H}_{\text{total}}(\theta)}_{\text{鼓励策略熵（探索）}}
+    }
+\end{equation}
+
+从理论上看，\textbf{最小化$\mathcal{L}_{\text{total}}$等价于在一定正则化（熵、价值平滑）约束下最大化期望奖励$J_{\text{reward}}(\theta)$，从而间接最小化原始代价目标$J_{\text{cost}}(\theta)$}。换言之，损失函数中的每一项，都可以解释为针对\textbf{“最小化总配送距离 + 罚款”}这一目标函数所引入的合理近似或正则项。
+
+\subsection{贪婪解码策略}
+
+\subsubsection{车辆路径规划}
+
+车辆路径规划采用贪婪策略：
+
+\begin{algorithm}[H]
+\caption{车辆路径规划（贪婪解码）}
+\begin{algorithmic}[1]
+\REQUIRE 车辆分数$\mathbf{s}_{\text{truck}}$，2D顾客集合$\mathcal{C}_{\text{2D}}$，车辆容量$C_{\text{truck}}$
+\STATE 初始化：$\pi_{\text{truck}} = [0]$（从depot开始），$\text{load} = 0$
+\STATE $\mathcal{C}_{\text{unvisited}} = \mathcal{C}_{\text{2D}}$
+\WHILE{$\mathcal{C}_{\text{unvisited}} \neq \emptyset$}
+    \STATE $i^* = \arg\max_{i \in \mathcal{C}_{\text{unvisited}}} \{s_{\text{truck},i} : \text{load} + d_i \leq C_{\text{truck}}\}$
+    \IF{$i^*$存在}
+        \STATE $\pi_{\text{truck}}.\text{append}(i^*)$
+        \STATE $\text{load} \leftarrow \text{load} + d_{i^*}$
+        \STATE $\mathcal{C}_{\text{unvisited}} \leftarrow \mathcal{C}_{\text{unvisited}} \setminus \{i^*\}$
+    \ELSE
+        \STATE $\pi_{\text{truck}}.\text{append}(0)$（返回depot重新装货）
+        \STATE $\text{load} = 0$
+    \ENDIF
+\ENDWHILE
+\STATE $\pi_{\text{truck}}.\text{append}(0)$（返回depot）
+\RETURN $\pi_{\text{truck}}$
+\end{algorithmic}
+\end{algorithm}
+
+\subsubsection{无人机路径规划（优化后）}
+
+无人机路径规划采用优化的两阶段策略：
+
+\begin{algorithm}[H]
+\caption{无人机路径规划（优化的贪婪解码）}
+\begin{algorithmic}[1]
+\REQUIRE 无人机分数$\{\mathbf{s}_{\text{drone}_k}\}$，3D顾客集合$\mathcal{C}_{\text{3D}}$，车辆路径$\pi_{\text{truck}}$
+\STATE 计算车辆到达时间：$\mathbf{t}_{\text{truck}} = \text{CalculateTruckArrivalTimes}(\pi_{\text{truck}})$
+\FOR{每架无人机$k = 1$ to $K$}
+    \STATE \textbf{阶段1：选择发射点}
+    \STATE $l_k^* = \arg\min_{l \in \pi_{\text{truck}}^{\text{2D}}} \{\text{AvgDistance}(l, \mathcal{C}_{\text{3D}}^{\text{unvisited}})\}$
+    \STATE $\pi_{\text{drone}_k} = [l_k^*]$
+    \STATE \textbf{阶段2：分配3D顾客}
+    \WHILE{未达到目标分配数量}
+        \STATE $i^* = \arg\max_{i \in \mathcal{C}_{\text{3D}}^{\text{unvisited}}} \{s_{\text{drone}_k,i} : \text{满足容量和距离约束}\}$
+        \IF{$i^*$存在}
+            \STATE $\pi_{\text{drone}_k}.\text{append}(i^*)$
+            \STATE 更新负载和距离
+        \ELSE
+            \STATE 跳出循环
+        \ENDIF
+    \ENDWHILE
+    \STATE \textbf{阶段3：选择收集点}
+    \STATE $t_{\text{launch}} = \mathbf{t}_{\text{truck}}[l_k^*]$
+    \STATE $t_{\text{drone}} = \text{CalculateDroneCompletionTime}(\pi_{\text{drone}_k})$
+    \STATE $r_k^* = \arg\min_{r \in \pi_{\text{truck}}^{\text{after }l_k^*} } \{\mathbf{t}_{\text{truck}}[r] - (t_{\text{launch}} + t_{\text{drone}}) : \mathbf{t}_{\text{truck}}[r] \geq t_{\text{launch}} + t_{\text{drone}}\}$
+    \STATE $\pi_{\text{drone}_k}.\text{append}(r_k^*)$
+\ENDFOR
+\STATE \textbf{阶段4：强制分配剩余顾客}
+\FOR{每个未访问的3D顾客$i$}
+    \STATE 找到最合适的无人机$k^*$
+    \STATE 将$i$插入到$\pi_{\text{drone}_{k^*}}$的合适位置
+\ENDFOR
+\RETURN $\{\pi_{\text{drone}_k}\}$
+\end{algorithmic}
+\end{algorithm}
+
+\subsubsection{发射点选择优化}
+
+对于每架无人机，选择距离3D顾客最近的2D顾客作为发射点：
+\begin{equation}
+l_k^* = \arg\min_{l \in \mathcal{L}_{\text{2D}}} \left\{ \frac{1}{|\mathcal{C}_{\text{3D}}^{\text{unvisited}}|} \sum_{i \in \mathcal{C}_{\text{3D}}^{\text{unvisited}}} \|\mathbf{p}_i - \mathbf{p}_l\| \right\}
+\end{equation}
+
+其中：
+\begin{itemize}
+    \item $\mathcal{L}_{\text{2D}}$：车辆路径上的2D顾客位置集合
+    \item $\mathbf{p}_i$：3D顾客$i$的坐标
+    \item $\mathbf{p}_l$：2D顾客$l$的坐标（转换为3D：$z=0$）
+\end{itemize}
+
+\subsubsection{收集点选择优化}
+
+根据时间协调动态选择收集点：
+\begin{equation}
+r_k^* = \arg\min_{r \in \mathcal{R}_k} \left\{ t_{\text{truck}}(r) - t_{\text{drone}}(k) : t_{\text{truck}}(r) \geq t_{\text{drone}}(k) \right\}
+\end{equation}
+
+其中：
+\begin{itemize}
+    \item $\mathcal{R}_k$：车辆路径上发射点$l_k^*$之后的2D顾客位置集合
+    \item $t_{\text{truck}}(r)$：车辆到达位置$r$的时间
+    \item $t_{\text{drone}}(k)$：无人机$k$完成配送的时间（从发射点开始）
+\end{itemize}
+
+\subsection{训练流程}
+
+完整的训练流程如下：
+
+\begin{algorithm}[H]
+\caption{完整训练流程}
+\begin{algorithmic}[1]
+\REQUIRE 配置参数$\mathcal{C}$
+\STATE 初始化数据生成器：$\mathcal{D} = \text{VDCDPDataGenerator}(\mathcal{C})$
+\STATE 初始化模型：$\mathcal{M} = \text{VDCDPAgent}(\mathcal{C})$
+\STATE 初始化训练器：$\mathcal{T} = \text{VDCDPTrainer}(\mathcal{M}, \mathcal{C})$
+\FOR{epoch $= 1$ to $T$}
+    \FOR{batch $= 1$ to $B$}
+        \STATE 生成实例：$\mathcal{I} = \mathcal{D}.\text{generate\_instance}()$
+        \STATE 训练一步：$(\mathcal{L}, R) = \mathcal{T}.\text{train\_step}(\mathcal{I})$
+        \STATE 记录历史：$\mathcal{T}.\text{history}.\text{append}(\mathcal{L}, R)$
+    \ENDFOR
+    \IF{epoch $\bmod$ 10 $==$ 0}
+        \STATE 生成测试实例：$\mathcal{I}_{\text{test}} = \mathcal{D}.\text{generate\_instance}()$
+        \STATE 贪婪解码：$\pi = \mathcal{T}.\text{greedy\_decode}(\mathcal{M}(\mathcal{I}_{\text{test}}), \mathcal{I}_{\text{test}})$
+        \STATE 约束检查：$\text{valid} = \mathcal{T}.\text{check\_constraints}(\pi, \mathcal{I}_{\text{test}})$
+        \STATE 可视化：$\text{Visualize}(\pi, \mathcal{I}_{\text{test}})$
+    \ENDIF
+\ENDFOR
+\STATE 生成最终测试实例并评估
+\RETURN 训练好的模型$\mathcal{M}$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{求解复杂度}
+
+\subsubsection{时间复杂度}
+
+\begin{itemize}
+    \item \textbf{模型前向传播}：$O(n^2 \times d)$，其中$n$为顾客数量，$d$为模型维度
+    \item \textbf{贪婪解码}：$O(n^2 \times K)$，其中$K$为无人机数量
+    \item \textbf{约束检查}：$O(n)$
+    \item \textbf{碰撞检测}：$O(K^2 \times T \times G^3)$，其中$T$为时间步数，$G$为格栅数
+\end{itemize}
+
+\subsubsection{空间复杂度}
+
+\begin{itemize}
+    \item \textbf{模型参数}：$O(d^2)$
+    \item \textbf{路径存储}：$O(n \times K)$
+    \item \textbf{碰撞检测}：$O(T \times G^3)$
+\end{itemize}
+
+\section{已实现功能}
+
+\subsection{数据生成与分类}
+
+\subsubsection{顾客生成}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{data\_generator.py} 第64-183行
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 生成2D顾客（$z=0$，地面）
+        \item 生成3D顾客（$z>0$，空中）
+        \item 自动打乱顺序
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{自动分类}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{data\_generator.py} 第10-61行（\texttt{CustomerClassifier}类）
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 基于$z$坐标自动分类（阈值：1.0米）
+        \item 返回2D和3D顾客的索引、坐标、需求
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{异质无人机配置}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{config.py} 第30-53行
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 支持$K$架异质无人机（默认$K=3$）
+        \item 每架无人机有不同的速度、容量、最大航程
+        \item 三种类型：快速型、标准型、重型
+    \end{itemize}
+\end{itemize}
+
+\subsection{模型架构}
+
+\subsubsection{GNN编码器（3D空间特征提取）}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{models.py} 第13-60行（\texttt{GNNEncoder3D}类）
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 提取混合2D/3D空间结构特征
+        \item 使用MultiheadAttention模拟GAT层
+        \item 输入特征：$[x, y, z, \delta, z_{\text{norm}}, |z-z_0|]$
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{Transformer编码器（全局特征提取）}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{models.py} 第63-86行（\texttt{TransformerEncoder}类）
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 全局特征提取
+        \item 多层Transformer编码
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{注意力解码器（区分2D/3D顾客）}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{models.py} 第89-146行（\texttt{AttentionDecoder}类）
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 为车辆生成2D顾客分数
+        \item 为每架无人机生成3D顾客分数
+        \item 使用掩码区分2D/3D顾客
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{完整Agent模型}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{models.py} 第149-247行（\texttt{VDCDPAgent}类）
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 整合GNN、Transformer、解码器
+        \item 支持2D/3D混合顾客编码
+        \item 输出车辆和无人机的选择分数
+    \end{itemize}
+\end{itemize}
+
+\subsection{训练算法}
+
+\subsubsection{REINFORCE算法}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{trainer.py} 第141-236行（\texttt{train\_step}函数）
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 使用REINFORCE策略梯度方法
+        \item 计算损失：$\mathcal{L} = -\log P(\pi | \mathbf{s}) \cdot R$
+        \item 支持梯度裁剪
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{奖励计算}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{trainer.py} 第102-139行（\texttt{compute\_reward}函数）
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 计算总配送距离（车辆 + 所有无人机）
+        \item 约束惩罚：未访问顾客（1000单位）+ 重复访问顾客（500单位）
+        \item 奖励 = $-$（总距离 + 惩罚）
+    \end{itemize}
+\end{itemize}
+
+\subsection{路径规划（贪婪解码）}
+
+\subsubsection{车辆路径规划}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{trainer.py} 第350-382行
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 从depot开始
+        \item 贪婪选择分数最高的2D顾客（满足容量约束）
+        \item 容量不足时返回depot重新装货
+        \item 最后返回depot
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{无人机路径规划（优化后）}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{trainer.py} 第384-620行
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item \textbf{发射点优化}：选择距离3D顾客最近的2D顾客作为发射点
+        \item \textbf{收集点优化}：根据时间协调动态选择收集点
+        \item \textbf{时间协调}：确保无人机在车辆到达收集点之前完成配送
+        \item \textbf{多无人机分配}：平衡分配，确保所有无人机都被使用
+        \item \textbf{两阶段分配}：
+        \begin{itemize}
+            \item 第一阶段：为每架无人机分配目标数量的顾客
+            \item 第二阶段：强制分配剩余未访问的3D顾客
+        \end{itemize}
+    \end{itemize}
+\end{itemize}
+
+\subsection{约束检查}
+
+\subsubsection{访问约束检查}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{trainer.py} 第100-160行（\texttt{check\_constraints}函数）
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 检查所有顾客是否都被访问
+        \item 检查是否有重复访问
+        \item 区分2D和3D顾客的访问情况
+        \item 返回详细的约束信息
+    \end{itemize}
+\end{itemize}
+
+\subsection{碰撞检测}
+
+\subsubsection{三维碰撞检测}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{collision\_checker.py} 第9-119行
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 三维空间格栅化
+        \item 速度分解方法生成轨迹
+        \item 曼哈顿距离检测碰撞
+        \item 时空占用矩阵管理
+    \end{itemize}
+\end{itemize}
+
+\subsection{时间协调}
+
+\subsubsection{车辆到达时间计算}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{trainer.py} 第38-67行（\texttt{calculate\_truck\_arrival\_times}函数）
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 计算车辆到达每个节点的时间
+        \item 基于车辆速度和路径距离
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{无人机完成时间计算}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{trainer.py} 第69-98行（\texttt{calculate\_drone\_completion\_time}函数）
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 计算无人机完成配送的时间（从发射点开始）
+        \item 基于无人机速度和路径距离
+    \end{itemize}
+\end{itemize}
+
+\subsection{可视化}
+
+\subsubsection{3D可视化}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{utils.py} 第250-421行（\texttt{visualize\_solution}函数）
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 使用matplotlib绘制3D可视化
+        \item 显示车辆路径（2D，绿色）
+        \item 显示无人机路径（3D，不同颜色和线型）
+        \item 区分2D和3D顾客
+        \item 标注顾客编号和无人机名称
+        \item 高分辨率输出（300 DPI）
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{训练曲线}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{utils.py} 第424-449行（\texttt{plot\_training\_history}函数）
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item 绘制损失曲线
+        \item 绘制总距离曲线
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{配送报告}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{utils.py} 第23-247行
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item \texttt{calculate\_delivery\_details()}：计算详细配送信息
+        \item \texttt{print\_delivery\_report()}：打印和保存详细配送报告
+    \end{itemize}
+\end{itemize}
+
+\subsection{Web可视化界面}
+
+\subsubsection{Flask后端}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{web\_interface/app.py}
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item RESTful API接口
+        \item 训练状态管理
+        \item 数据序列化
+        \item 高清图片导出
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{前端可视化}
+\begin{itemize}
+    \item \textbf{实现}：\texttt{web\_interface/static/js/main.js}、\texttt{web\_interface/templates/index.html}
+    \item \textbf{功能}：
+    \begin{itemize}
+        \item Three.js 3D交互式可视化
+        \item Plotly.js 2D投影图表（XY和XZ平面）
+        \item 实时训练曲线
+        \item 约束检查结果显示
+        \item 高清图片导出功能
+    \end{itemize}
+\end{itemize}
+
+\section{系统架构}
+
+\subsection{模块结构}
+
+系统采用模块化设计，包含以下核心模块：
+
+\begin{verbatim}
+vdcdp_agent_system/
+├── config.py              # 配置文件（所有参数）
+├── data_generator.py      # 数据生成器（2D/3D顾客生成和分类）
+├── collision_checker.py   # 碰撞检测（3D空间，仅无人机）
+├── models.py              # 模型定义（GNN、Transformer、Decoder、Agent）
+├── trainer.py             # 训练器（REINFORCE、路径规划、约束检查）
+├── utils.py               # 工具函数（可视化、设备检测、配送报告）
+├── main.py                # 主程序（整合所有模块）
+└── web_interface/         # Web可视化界面
+    ├── app.py             # Flask后端
+    ├── templates/         # HTML模板
+    └── static/js/         # JavaScript前端
+\end{verbatim}
+
+\subsection{数据流}
+
+系统的数据流如下：
+
+\begin{enumerate}
+    \item \textbf{数据生成}（\texttt{data\_generator.py}）
+    \begin{itemize}
+        \item 生成2D和3D顾客
+        \item 自动分类
+    \end{itemize}
+    \item \textbf{模型编码}（\texttt{models.py}）
+    \begin{itemize}
+        \item GNN编码器：提取3D空间特征
+        \item Transformer编码器：全局特征提取
+        \item 注意力解码器：生成选择分数
+    \end{itemize}
+    \item \textbf{路径规划}（\texttt{trainer.py - greedy\_decode}）
+    \begin{itemize}
+        \item 车辆路径：访问所有2D顾客
+        \item 无人机路径：从车辆发射，访问3D顾客，返回车辆
+    \end{itemize}
+    \item \textbf{约束检查}（\texttt{trainer.py - check\_constraints}）
+    \begin{itemize}
+        \item 检查所有顾客是否都被访问
+        \item 检查是否有重复访问
+    \end{itemize}
+    \item \textbf{奖励计算}（\texttt{trainer.py - compute\_reward}）
+    \begin{itemize}
+        \item 计算总距离
+        \item 约束惩罚
+    \end{itemize}
+    \item \textbf{模型更新}（\texttt{trainer.py - train\_step}）
+    \begin{itemize}
+        \item REINFORCE算法
+        \item 梯度更新
+    \end{itemize}
+    \item \textbf{可视化}（\texttt{utils.py / web\_interface}）
+    \begin{itemize}
+        \item 3D可视化
+        \item 训练曲线
+        \item 配送报告
+    \end{itemize}
+\end{enumerate}
+
+\subsection{算法流程}
+
+\subsubsection{训练流程}
+
+\begin{enumerate}
+    \item \textbf{初始化}
+    \begin{itemize}
+        \item 加载配置
+        \item 创建模型
+        \item 创建训练器
+    \end{itemize}
+    \item \textbf{训练循环}（\texttt{num\_epochs}次）
+    \begin{itemize}
+        \item 生成训练实例
+        \item 模型前向传播（生成分数）
+        \item 贪婪解码（生成路径）
+        \item 计算奖励
+        \item 计算损失（REINFORCE）
+        \item 反向传播
+        \item 更新模型参数
+    \end{itemize}
+    \item \textbf{测试}
+    \begin{itemize}
+        \item 生成测试实例
+        \item 贪婪解码
+        \item 约束检查
+        \item 可视化
+        \item 生成配送报告
+    \end{itemize}
+\end{enumerate}
+
+\subsubsection{路径规划流程（贪婪解码）}
+
+\begin{enumerate}
+    \item \textbf{车辆路径规划}
+    \begin{itemize}
+        \item 从depot开始
+        \item 贪婪选择分数最高的2D顾客（满足容量约束）
+        \item 如果容量不足，返回depot重新装货
+        \item 继续访问，直到所有2D顾客都被访问
+        \item 返回depot
+    \end{itemize}
+    \item \textbf{无人机路径规划}（优化后）
+    \begin{itemize}
+        \item 计算车辆到达时间
+        \item 为每架无人机选择发射点（距离3D顾客最近的2D顾客）
+        \item 为每架无人机分配3D顾客
+        \item 计算无人机完成时间
+        \item 为每架无人机选择收集点（时间协调）
+        \item 确保所有3D顾客都被访问
+    \end{itemize}
+\end{enumerate}
+
+\section{关键参数}
+
+\subsection{系统参数}
+
+\begin{table}[H]
+\centering
+\caption{系统参数配置}
+\begin{tabular}{lcc}
+\toprule
+\textbf{参数} & \textbf{默认值} & \textbf{说明} \\
+\midrule
+$n$（顾客数量） & 20 & 总顾客数量 \\
+$\alpha_{\text{truck}}$（车辆顾客比例） & 0.6 & 车辆服务顾客比例（2D） \\
+$\alpha_{\text{drone}}$（无人机顾客比例） & 0.4 & 无人机服务顾客比例（3D） \\
+$K$（无人机数量） & 3 & 无人机数量 \\
+$C_{\text{truck}}$（车辆容量） & 50.0 kg & 车辆容量 \\
+$v_{\text{truck}}$（车辆速度） & 1.0 & 车辆速度（归一化） \\
+$d_{\text{safe}}$（安全距离） & 5.0 m & 安全距离 \\
+$\Delta$（格栅分辨率） & 2.5 m & 格栅分辨率 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{无人机参数（异质）}
+
+\begin{table}[H]
+\centering
+\caption{异质无人机参数配置}
+\begin{tabular}{lccc}
+\toprule
+\textbf{类型} & \textbf{速度} & \textbf{容量} & \textbf{最大航程} \\
+\midrule
+Fast Type & 2.5 & 5.0 kg & 30.0 km \\
+Standard Type & 1.5 & 10.0 kg & 20.0 km \\
+Heavy Type & 1.0 & 20.0 kg & 15.0 km \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{模型参数}
+
+\begin{table}[H]
+\centering
+\caption{模型参数配置}
+\begin{tabular}{lcc}
+\toprule
+\textbf{参数} & \textbf{默认值} & \textbf{说明} \\
+\midrule
+$d_{\text{model}}$（模型维度） & 128 & 模型维度 \\
+$H$（注意力头数） & 8 & 注意力头数 \\
+$L$（Transformer层数） & 3 & Transformer层数 \\
+$L_{\text{GNN}}$（GNN层数） & 3 & GNN层数 \\
+$\alpha$（学习率） & $10^{-4}$ & 学习率 \\
+$T$（训练轮数） & 50 & 训练轮数 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{核心创新点}
+
+\subsection{2D/3D混合顾客自动分类}
+\begin{itemize}
+    \item 基于$z$坐标自动分类
+    \item 车辆服务2D顾客，无人机服务3D顾客
+    \item 空间分离，自然协同
+\end{itemize}
+
+\subsection{车辆-无人机协同机制}
+\begin{itemize}
+    \item 无人机从车辆上发射，返回车辆
+    \item 车辆携带所有无人机从depot出发，返回depot
+    \item 真正的协同系统，不是两个独立系统
+\end{itemize}
+
+\subsection{优化的发射/收集点选择}
+\begin{itemize}
+    \item 发射点优化：选择距离3D顾客最近的2D顾客
+    \item 收集点优化：根据时间协调动态选择
+    \item 时间协调：确保无人机及时返回车辆
+\end{itemize}
+
+\subsection{异质无人机支持}
+\begin{itemize}
+    \item 支持多架不同特性的无人机
+    \item 每架无人机有不同的速度、容量、最大航程
+    \item 根据无人机特性优化分配策略
+\end{itemize}
+
+\subsection{三维碰撞检测}
+\begin{itemize}
+    \item 三维空间格栅化
+    \item 速度分解方法生成轨迹
+    \item 曼哈顿距离检测碰撞
+\end{itemize}
+
+\section{代码关键位置总结}
+
+\begin{table}[H]
+\centering
+\caption{代码关键位置索引}
+\begin{tabular}{lccp{6cm}}
+\toprule
+\textbf{功能} & \textbf{文件} & \textbf{行号} & \textbf{说明} \\
+\midrule
+顾客分类 & \texttt{data\_generator.py} & 10-61 & 自动分类2D/3D顾客 \\
+模型定义 & \texttt{models.py} & 13-247 & GNN、Transformer、Decoder、Agent \\
+路径规划 & \texttt{trainer.py} & 238-625 & 贪婪解码，车辆和无人机路径 \\
+约束检查 & \texttt{trainer.py} & 100-160 & 检查访问约束 \\
+奖励计算 & \texttt{trainer.py} & 102-139 & 计算总距离和约束惩罚 \\
+时间计算 & \texttt{trainer.py} & 38-98 & 车辆到达时间和无人机完成时间 \\
+碰撞检测 & \texttt{collision\_checker.py} & 9-119 & 3D空间碰撞检测 \\
+可视化 & \texttt{utils.py} & 250-449 & 3D可视化和训练曲线 \\
+Web界面 & \texttt{web\_interface/} & - & Flask后端和前端可视化 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{问题复杂度}
+
+\subsection{问题规模}
+\begin{itemize}
+    \item \textbf{顾客数量}：$n$（默认20）
+    \item \textbf{无人机数量}：$K$（默认3）
+    \item \textbf{解空间大小}：$O(n! \times (n!)^K)$（理论上）
+\end{itemize}
+
+\subsection{约束数量}
+\begin{itemize}
+    \item \textbf{访问约束}：$2n$（每个顾客必须访问且只访问一次）
+    \item \textbf{容量约束}：$1$（车辆）+ $K$（无人机）
+    \item \textbf{距离约束}：$1$（车辆）+ $K$（无人机）
+    \item \textbf{协同约束}：$K$（发射点）+ $K$（收集点）+ $K$（时间协调）
+    \item \textbf{碰撞约束}：$O(K^2)$（多无人机之间）
+\end{itemize}
+
+\subsection{计算复杂度}
+\begin{itemize}
+    \item \textbf{路径规划}：$O(n^2 \times K)$（贪婪解码）
+    \item \textbf{约束检查}：$O(n)$
+    \item \textbf{碰撞检测}：$O(K^2 \times T \times G^3)$（$T$为时间步数，$G$为格栅数）
+\end{itemize}
+
+\section{总结}
+
+\subsection{问题特点}
+\begin{enumerate}
+    \item \textbf{混合空间}：2D平面（车辆）和3D空间（无人机）
+    \item \textbf{协同配送}：车辆和无人机是协同系统
+    \item \textbf{异质资源}：多架不同特性的无人机
+    \item \textbf{复杂约束}：访问、容量、距离、时间、碰撞等多重约束
+\end{enumerate}
+
+\subsection{已实现功能}
+\begin{enumerate}
+    \item 完整的模型架构（GNN + Transformer + Decoder）
+    \item REINFORCE训练算法
+    \item 优化的路径规划（发射/收集点优化、时间协调）
+    \item 完整的约束检查
+    \item 三维碰撞检测
+    \item 可视化系统（命令行 + Web界面）
+\end{enumerate}
+
+\subsection{系统优势}
+\begin{enumerate}
+    \item \textbf{自动化}：自动分类2D/3D顾客
+    \item \textbf{协同性}：真正的车辆-无人机协同
+    \item \textbf{优化性}：优化的发射/收集点选择和时间协调
+    \item \textbf{可视化}：丰富的可视化工具
+    \item \textbf{可扩展}：模块化设计，易于扩展
+\end{enumerate}
+
+\section{参考文献}
+
+\begin{enumerate}
+    \item Vehicle-Drone Collaborative Delivery Problem
+    \item Graph Neural Networks for Combinatorial Optimization
+    \item Transformer-based Sequence-to-Sequence Models
+    \item REINFORCE Policy Gradient Algorithm
+    \item 3D Collision Avoidance in Multi-Drone Systems
+\end{enumerate}
+
+\vspace{2cm}
+
+\begin{center}
+\textbf{文档版本}：v1.0 \\
+\textbf{最后更新}：\today \\
+\textbf{作者}：VDCDP System Development Team
+\end{center}
+
+\end{document}
+
